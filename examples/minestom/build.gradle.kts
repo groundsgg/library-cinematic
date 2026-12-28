@@ -16,11 +16,33 @@ dependencies {
 
 application { mainClass.set("DemoKt") }
 
+val generatedEffects = layout.buildDirectory.dir("generated/levels")
+val generateEffects by tasks.registering {
+    val template = rootProject.layout.projectDirectory.file("examples/effect-template.json")
+    inputs.file(template)
+    outputs.dir(generatedEffects)
+    doLast {
+        val folder = generatedEffects.get().dir("assets/cinematic/post_effect").asFile
+        folder.mkdirs()
+        val source = template.asFile.readText()
+        for (name in listOf("fade", "letterbox", "vignette", "bloom")) for (level in 1..20) {
+            folder
+                .resolve("${name}_$level.json")
+                .writeText(
+                    source
+                        .replace("EFFECT_NAME", if (name == "vignette") "edge" else name)
+                        .replace("\"LEVEL\"", (level / 20.0).toString())
+                )
+        }
+    }
+}
+
 val cinematicPack by
     tasks.registering(Zip::class) {
         archiveFileName.set("cinematic-pack-26.4.1.zip")
         destinationDirectory.set(layout.buildDirectory.dir("packs"))
         from(rootProject.file("examples/cinematic-pack"))
+        from(generateEffects)
         from(rootProject.file("LICENSE"))
         isPreserveFileTimestamps = false
         isReproducibleFileOrder = true

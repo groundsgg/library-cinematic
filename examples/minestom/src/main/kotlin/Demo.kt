@@ -1,4 +1,4 @@
-import gg.grounds.cinematic.core.DemoRoutes
+import gg.grounds.cinematic.core.*
 import gg.grounds.cinematic.minestom.*
 import java.util.concurrent.ConcurrentHashMap
 import net.minestom.server.MinecraftServer
@@ -51,6 +51,36 @@ private class Window(val player: Player) : DisplayCamera.Terrain {
     }
 }
 
+private fun showcase(): EffectTimeline =
+    EffectTimeline(
+        EffectTrack(
+            Effect.FADE,
+            listOf(
+                EffectKey(0.0, 1.0),
+                EffectKey(3.0, 0.0),
+                EffectKey(21.0, 0.0),
+                EffectKey(23.5, 1.0),
+            ),
+        ),
+        EffectTrack(
+            Effect.LETTERBOX,
+            listOf(
+                EffectKey(0.0, 0.0),
+                EffectKey(3.0, 1.0),
+                EffectKey(21.0, 1.0),
+                EffectKey(23.5, 0.0),
+            ),
+        ),
+        EffectTrack(
+            Effect.VIGNETTE,
+            listOf(EffectKey(3.0, 0.0), EffectKey(8.0, 1.0), EffectKey(12.0, 0.0)),
+        ),
+        EffectTrack(
+            Effect.BLOOM,
+            listOf(EffectKey(12.0, 0.0), EffectKey(16.0, 1.0), EffectKey(21.0, 0.0)),
+        ),
+    )
+
 fun main(args: Array<String>) {
     val server = MinecraftServer.init()
     val world = MinecraftServer.getInstanceManager().createInstanceContainer()
@@ -87,9 +117,15 @@ fun main(args: Array<String>) {
         val offset = (spawnSlot.getAndIncrement() % 4) * 2.0
         it.player.respawnPoint = Pos(0.5 + offset, 65.0, 6.5 - offset, -45f, 0f)
     }
-    fun start(player: Player, long: Boolean, effect: String? = null) {
+    fun start(
+        player: Player,
+        long: Boolean,
+        effect: String? = null,
+        timeline: EffectTimeline? = null,
+    ) {
         if (player.instance !== world || !player.isOnline) return
         active.computeIfAbsent(player) {
+            player.sendActionBar(net.kyori.adventure.text.Component.empty())
             Playback(
                 if (long) DemoRoutes.longFlight() else DemoRoutes.corner(),
                 if (long) Vec.ZERO else Vec(0.0, 71.5, 0.0),
@@ -102,6 +138,7 @@ fun main(args: Array<String>) {
                                 effect?.let { net.kyori.adventure.key.Key.key("cinematic", it) }
                             )
                     ),
+                    timeline = timeline,
                 ),
             )
         }
@@ -111,6 +148,7 @@ fun main(args: Array<String>) {
         cmd.setDefaultExecutor { sender, _ -> if (sender is Player) action(sender) }
         MinecraftServer.getCommandManager().register(cmd)
     }
+    command("cinema") { start(it, false, timeline = showcase()) }
     command("shortflight") { start(it, false) }
     for (effect in listOf("vignette", "noir", "warm")) command(effect) { start(it, false, effect) }
     command("longflight") { start(it, true) }
@@ -132,12 +170,18 @@ fun main(args: Array<String>) {
             if (p.instance !== world) playback.close() else playback.tick(System.nanoTime())
         } finally {
             if (playback.result != null && active.remove(p, playback))
-                p.sendMessage("Your flight: ${playback.result}")
+                p.sendActionBar(
+                    net.kyori.adventure.text.Component.text("Your flight: ${playback.result}")
+                )
         }
     }
     events.addListener(PlayerSpawnEvent::class.java) { event ->
         if (args.isEmpty())
-            event.player.sendMessage("Use /shortflight or /longflight. Press Shift to skip.")
+            event.player.sendActionBar(
+                net.kyori.adventure.text.Component.text(
+                    "Use /shortflight or /longflight. Press Shift to skip."
+                )
+            )
         if (args.singleOrNull() in listOf("short", "long")) {
             event.player
                 .scheduler()

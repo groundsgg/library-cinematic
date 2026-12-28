@@ -90,3 +90,19 @@ val camera = DisplayCamera(player, terrain, presentation)
 ```
 
 With no effect keys the adapter leaves the post-effect channel untouched.
+
+### Timed effects
+
+Run `/cinema` with the **built ZIP** enabled. The 24-second demo opens from black, brings in letterbox bars, ramps the vignette up and down, adds a soft bloom around highlights and fades to black before returning control. The ZIP build generates the level definitions. Copying the source folder alone will omit them.
+
+```kotlin
+val timeline = EffectTimeline(
+    EffectTrack(Effect.FADE, listOf(EffectKey(0.0, 1.0), EffectKey(2.0, 0.0))),
+    EffectTrack(Effect.LETTERBOX, listOf(EffectKey(0.0, 0.0), EffectKey(2.0, 1.0))),
+)
+val camera = DisplayCamera(player, terrain, timeline = timeline)
+```
+
+Each channel uses strictly increasing times in seconds and strengths from 0 to 1. It starts at zero before its first key and holds its last value. The default interpolation is smoothstep. Choose `Easing.CONSTANT` for a linear ramp. Playback samples the camera and effects at the same elapsed time. Skip releases the presentation immediately.
+
+Minestom applies static keys first, then bloom, vignette, letterbox and fade. The example uses 20 nonzero levels per channel and sends changed combinations only. Maximum letterboxing covers 12.5% at each edge. Bloom uses a local 25-tap highlight filter. Test shader cost and visible stepping on your target devices.

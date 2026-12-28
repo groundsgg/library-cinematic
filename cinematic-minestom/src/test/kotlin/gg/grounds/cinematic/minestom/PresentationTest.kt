@@ -1,5 +1,6 @@
 package gg.grounds.cinematic.minestom
 
+import gg.grounds.cinematic.core.*
 import java.net.InetSocketAddress
 import java.util.UUID
 import kotlin.test.*
@@ -76,5 +77,35 @@ class PresentationTest {
             packets.filterIsInstance<PostEffectsPacket>().map { it.postEffects() },
         )
         assertTrue(packets.none { it is ChangeGameStatePacket })
+    }
+
+    @Test
+    fun onlyChangedLevelsAreSentAndSkipRestoresHost() {
+        val key = EffectKey(0.0, 1.0)
+        val timeline =
+            EffectTimeline(
+                EffectTrack(Effect.FADE, listOf(key, EffectKey(1.0, 0.0))),
+                EffectTrack(Effect.BLOOM, listOf(key)),
+            )
+        val host = listOf(Key.key("test:prior"))
+        packets.clear()
+        val camera = DisplayCamera(viewer, terrain, Presentation(false) { host }, timeline)
+        camera.show(Pos.ZERO)
+        camera.advance(0.001)
+        camera.advance(0.5)
+        camera.advance(1.0)
+        camera.close()
+        camera.advance(0.0)
+        camera.close()
+        val bloom = Key.key("cinematic:bloom_20")
+        assertEquals(
+            listOf(
+                listOf(bloom, Key.key("cinematic:fade_20")),
+                listOf(bloom, Key.key("cinematic:fade_10")),
+                listOf(bloom),
+                host,
+            ),
+            packets.filterIsInstance<PostEffectsPacket>().map { it.postEffects() },
+        )
     }
 }

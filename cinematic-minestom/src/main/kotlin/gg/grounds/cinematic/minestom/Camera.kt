@@ -22,6 +22,8 @@ public interface CameraView : AutoCloseable {
     public fun show(position: Pos)
 
     public fun move(position: Pos)
+
+    public fun advance(seconds: Double) {}
 }
 
 /** Single-use playback, driven from the player's tick. Supply monotonic nanoseconds. */
@@ -52,6 +54,7 @@ public class Playback(
             } else {
                 val elapsed = (now - start) / 1e9
                 view.move(position(elapsed))
+                view.advance(elapsed.coerceIn(0.0, flight.duration))
                 if (elapsed >= flight.duration) finish(Result.COMPLETED)
             }
         } catch (e: Exception) {
@@ -86,6 +89,7 @@ constructor(
     private val player: Player,
     private val terrain: Terrain,
     private val presentation: Presentation = Presentation(),
+    private val timeline: EffectTimeline? = null,
 ) : CameraView {
     public interface Terrain : AutoCloseable {
         public fun ready(position: Pos): Boolean
@@ -99,6 +103,7 @@ constructor(
     override fun show(position: Pos) {
         visible = true
         presentation.enter(player)
+        advance(0.0)
         player.sendPacket(
             SpawnEntityPacket(
                 id,
@@ -120,6 +125,21 @@ constructor(
             )
         )
         player.sendPacket(CameraPacket(id))
+    }
+
+    private var lastEffects = presentation.baseEffects
+    private var touchedEffects = false
+
+    override fun advance(seconds: Double) {
+        if (!visible || timeline == null) return
+        val next = presentation.effectsAt(timeline, seconds)
+        if (next != lastEffects) {
+            player.sendPacket(
+                net.minestom.server.network.packet.server.common.PostEffectsPacket(next)
+            )
+            lastEffects = next
+            touchedEffects = true
+        }
     }
 
     override fun move(position: Pos) {
@@ -146,7 +166,7 @@ constructor(
                         player.sendPacket(DestroyEntitiesPacket(id))
                     }
                 } finally {
-                    presentation.leave(player)
+                    presentation.leave(player, touchedEffects)
                 }
             }
         } finally {
