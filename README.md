@@ -50,3 +50,17 @@ The core requires no server, player account, Grounds services, private repositor
 ## License
 
 [MIT](LICENSE). See [NOTICE](NOTICE) for the Gradle Wrapper.
+
+## Local Minestom camera demo
+
+Run `./gradlew :examples:minestom:run` with JDK 25. Connect a Java Edition 26.4.1 client to `127.0.0.1:25589`. The offline test server listens on loopback only. Keep it local. It creates a disposable world with lit landmarks.
+
+- Use `/shortflight` for the 24-second turn or `/longflight` for the 64-second, 512-block crossing. Press Shift or use `/skip` to return. You can also launch with `--args=short` or `--args=long` to start six seconds after spawn.
+- The player stays at spawn. A private empty display carries the view. A second player should retain their own view. Verify both normal completion and early exit. Check the original terrain and movement after each return.
+- The long route looks back at its fixed target after crossing the midpoint. Watch terrain loading on both sides of the crossing and at the far end.
+
+### Integrating the experimental adapter
+
+The optional `cinematic-minestom` module targets Minestom `2026.12.17a-26.4.1`. The host supplies Minestom, schedules `Playback.tick(System.nanoTime())` on player ticks and owns input routing. Serialize operations per connection. Call `skip()` on explicit skip and `close()` before transfer, disconnect, replacement or shutdown. Give a session exclusive camera ownership. An interrupted session must never resume on another connection.
+
+Implement `DisplayCamera.Terrain` for your world. Preparation may wait up to five seconds. During playback a missing window fails the flight. The demo preloads a narrow corridor and sends a moving window of terrain packets to one viewer. It assumes a static test world. It does not migrate entity tracking or confirm client rendering. Production hosts must integrate their own chunk and visibility policies.

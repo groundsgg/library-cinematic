@@ -11,11 +11,11 @@ spotless {
         googleJavaFormat()
     }
     kotlin {
-        target("cinematic-core/src/**/*.kt")
+        target("cinematic-*/src/**/*.kt", "examples/minestom/src/**/*.kt")
         ktfmt("0.63").kotlinlangStyle()
     }
     kotlinGradle {
-        target("*.gradle.kts", "cinematic-core/*.gradle.kts", "examples/java/*.gradle.kts")
+        target("*.gradle.kts", "cinematic-*/*.gradle.kts", "examples/*/*.gradle.kts")
         ktfmt("0.63").kotlinlangStyle()
     }
 }

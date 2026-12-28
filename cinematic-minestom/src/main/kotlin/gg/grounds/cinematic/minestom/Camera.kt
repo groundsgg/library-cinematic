@@ -1,0 +1,146 @@
+package gg.grounds.cinematic.minestom
+
+import gg.grounds.cinematic.core.*
+import java.util.UUID
+import net.minestom.server.coordinate.Pos
+import net.minestom.server.coordinate.Vec
+import net.minestom.server.entity.*
+import net.minestom.server.network.packet.server.play.*
+import net.minestom.server.network.packet.server.play.data.PositionPath
+
+public enum class Result {
+    COMPLETED,
+    SKIPPED,
+    INTERRUPTED,
+    FAILED,
+}
+
+/** Host owns terrain visibility. Return false until the start position is prepared. */
+public interface CameraView : AutoCloseable {
+    public fun prepare(position: Pos): Boolean
+
+    public fun show(position: Pos)
+
+    public fun move(position: Pos)
+}
+
+/** Single-use playback, driven from the player's tick. Supply monotonic nanoseconds. */
+public class Playback(
+    private val flight: Flight,
+    private val anchor: Vec,
+    private val view: CameraView,
+) : AutoCloseable {
+    private var requested: Long? = null
+    private var started: Long? = null
+    public var result: Result? = null
+        private set
+
+    public fun tick(now: Long) {
+        if (result != null) return
+        try {
+            val start = started
+            if (start == null) {
+                val first = requested ?: now.also { requested = it }
+                if (now - first >= 5_000_000_000L) {
+                    finish(Result.FAILED)
+                    return
+                }
+                val pos = position(0.0)
+                if (!view.prepare(pos)) return
+                view.show(pos)
+                started = now
+            } else {
+                val elapsed = (now - start) / 1e9
+                view.move(position(elapsed))
+                if (elapsed >= flight.duration) finish(Result.COMPLETED)
+            }
+        } catch (e: Exception) {
+            finish(Result.FAILED)
+            throw e
+        }
+    }
+
+    private fun position(time: Double): Pos {
+        val pose = flight.sample(time)
+        val p = pose.position
+        val target = pose.lookAt
+        return Pos(p.x + anchor.x(), p.y + anchor.y(), p.z + anchor.z())
+            .withDirection(Vec(target.x - p.x, target.y - p.y, target.z - p.z))
+    }
+
+    private fun finish(reason: Result) {
+        if (result != null) return
+        result = reason
+        view.close()
+    }
+
+    public fun skip(): Unit = finish(Result.SKIPPED)
+
+    override fun close(): Unit = finish(Result.INTERRUPTED)
+}
+
+/** Private packet-only camera. The host must close it before handing off camera ownership. */
+public class DisplayCamera(
+    private val player: Player,
+    private val terrain: Terrain,
+) : CameraView {
+    public interface Terrain : AutoCloseable {
+        public fun ready(position: Pos): Boolean
+    }
+
+    private val id = Entity.generateId()
+    private var visible = false
+
+    override fun prepare(position: Pos): Boolean = terrain.ready(position)
+
+    override fun show(position: Pos) {
+        visible = true
+        player.sendPacket(
+            SpawnEntityPacket(
+                id,
+                UUID.randomUUID(),
+                EntityType.BLOCK_DISPLAY,
+                position,
+                position.yaw(),
+                0,
+                Vec.ZERO,
+            )
+        )
+        player.sendPacket(
+            EntityMetaDataPacket(
+                id,
+                mapOf(
+                    MetadataDef.Display.POSITION_ROTATION_INTERPOLATION_DURATION.index() to
+                        Metadata.VarInt(2)
+                ),
+            )
+        )
+        player.sendPacket(CameraPacket(id))
+    }
+
+    override fun move(position: Pos) {
+        check(terrain.ready(position)) { "Camera terrain unavailable" }
+        player.sendPacket(
+            EntityPositionSyncPacket(
+                id,
+                PositionPath.Linear(position),
+                position.yaw(),
+                position.pitch(),
+                position.yaw(),
+                false,
+            )
+        )
+    }
+
+    override fun close() {
+        try {
+            if (visible && player.isOnline) {
+                visible = false
+                player.stopSpectating()
+                player.sendPacket(DestroyEntitiesPacket(id))
+            }
+        } finally {
+            terrain.close()
+        }
+    }
+}
