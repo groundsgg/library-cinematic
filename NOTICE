@@ -1,0 +1,6 @@
+Grounds Cinematic
+Copyright (c) 2026 Lukas Jost
+The library and examples are distributed under the MIT License.
+
+The Gradle Wrapper scripts and JAR are distributed under Apache License 2.0.
+See gradle/wrapper/LICENSE and the notices in the wrapper files.

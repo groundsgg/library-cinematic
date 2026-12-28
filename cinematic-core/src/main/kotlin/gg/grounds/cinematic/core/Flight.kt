@@ -1,0 +1,94 @@
+package gg.grounds.cinematic.core
+
+/** Speed is in blocks per second. Fixed seconds override speed and resist rescaling. */
+public data class Leg
+@JvmOverloads
+constructor(
+    public val speed: Double = 5.0,
+    public val seconds: Double? = null,
+    public val easing: Easing = Easing.CONSTANT,
+) {
+    init {
+        require(speed.isFinite() && speed > 0) { "Invalid speed" }
+        require(seconds == null || (seconds.isFinite() && seconds > 0)) { "Invalid fixed duration" }
+    }
+}
+
+/** Immutable, reusable flight. All times are seconds relative to the start. */
+public class Flight
+@JvmOverloads
+constructor(
+    points: List<Point>,
+    legs: List<Leg>,
+    curve: Curve = Curve.CENTRIPETAL,
+    totalSeconds: Double? = null,
+) {
+    private val points = points.toList()
+    private val legs = legs.toList()
+    private val arcs: List<Arc>
+    public val arrivals: List<Double>
+    public val duration: Double
+
+    init {
+        require(points.size >= 2 && legs.size == points.size - 1) {
+            "Expected one leg between each pair of points"
+        }
+        var budget = 500_000
+        arcs =
+            legs.indices.map { i ->
+                Arc(path(this.points, i, curve)) {
+                    require(--budget >= 0) { "Path exceeds arc sample budget" }
+                }
+            }
+        val times =
+            DoubleArray(legs.size) { i -> legs[i].seconds ?: (arcs[i].length / legs[i].speed) }
+        val fixed = points.sumOf { it.holdSeconds } + legs.sumOf { it.seconds ?: 0.0 }
+        val flexible = legs.indices.filter { legs[it].seconds == null }
+        if (totalSeconds != null) {
+            require(totalSeconds.isFinite() && totalSeconds > 0) { "Invalid target duration" }
+            if (flexible.isEmpty())
+                require(kotlin.math.abs(totalSeconds - fixed) < 1e-9) { "All durations are fixed" }
+            else {
+                require(totalSeconds > fixed) { "No time left after holds and fixed legs" }
+                val factor = (totalSeconds - fixed) / flexible.sumOf { times[it] }
+                for (i in flexible) times[i] *= factor
+            }
+        }
+        val starts = mutableListOf(0.0)
+        for (i in times.indices) {
+            val departure = starts.last() + points[i].holdSeconds
+            val next = departure + times[i]
+            require(next.isFinite() && next > departure) { "Invalid duration for leg $i" }
+            starts.add(next)
+        }
+        arrivals = java.util.Collections.unmodifiableList(starts)
+        duration = starts.last() + points.last().holdSeconds
+        require(duration.isFinite()) { "Invalid flight duration" }
+    }
+
+    /** Clamps elapsed time to the clip, including the final hold. */
+    public fun sample(seconds: Double): Pose {
+        require(seconds.isFinite()) { "Invalid sample time" }
+        val index = arrivals.binarySearch(seconds)
+        val i = if (index >= 0) index else (index.inv() - 1).coerceAtLeast(0)
+        val p = points[i]
+        val departure = arrivals[i] + p.holdSeconds
+        if (i == legs.size || seconds <= departure) return Pose(p.position, p.lookAt)
+        val u = (seconds - departure) / (arrivals[i + 1] - departure)
+        val t =
+            when (legs[i].easing) {
+                Easing.CONSTANT -> u
+                Easing.SMOOTHSTEP -> (u * u * (3 - 2 * u)).coerceIn(0.0, 1.0)
+            }
+        return Pose(arcs[i].sample(t), p.lookAt.mix(points[i + 1].lookAt, t))
+    }
+
+    /** Adaptive polyline in blocks. Shared endpoints occur once. */
+    public fun polyline(maxDeviation: Double): List<Vec3> = buildList {
+        add(points.first().position)
+        for (arc in arcs) arc.cubic.flatten(maxDeviation) { _, p ->
+            require(size < 100_000) { "Preview exceeds vertex budget" }
+            add(p)
+        }
+    }
+}

@@ -1,0 +1,136 @@
+package gg.grounds.cinematic.core
+
+import kotlin.math.sqrt
+
+public data class Vec3(public val x: Double, public val y: Double, public val z: Double) {
+    init {
+        require(x.isFinite() && y.isFinite() && z.isFinite()) { "Coordinates must be finite" }
+    }
+
+    internal operator fun plus(v: Vec3) = Vec3(x + v.x, y + v.y, z + v.z)
+
+    internal operator fun minus(v: Vec3) = Vec3(x - v.x, y - v.y, z - v.z)
+
+    internal operator fun times(t: Double) = Vec3(x * t, y * t, z * t)
+
+    internal fun mix(v: Vec3, t: Double) = this + (v - this) * t
+
+    internal fun distance(v: Vec3) = Math.hypot(Math.hypot(x - v.x, y - v.y), z - v.z)
+}
+
+public enum class Curve {
+    LINEAR,
+    CENTRIPETAL,
+}
+
+public enum class Easing {
+    CONSTANT,
+    SMOOTHSTEP,
+}
+
+public data class Point
+@JvmOverloads
+constructor(
+    public val position: Vec3,
+    public val lookAt: Vec3,
+    public val holdSeconds: Double = 0.0,
+) {
+    init {
+        require(position.distance(lookAt) > 1e-9) { "A camera point cannot target itself" }
+        require(holdSeconds.isFinite() && holdSeconds >= 0) { "Invalid hold time" }
+    }
+}
+
+public data class Pose(public val position: Vec3, public val lookAt: Vec3) {
+    init {
+        require(position.distance(lookAt) > 1e-9) { "Camera and target coincide during playback" }
+    }
+}
+
+internal data class Cubic(val a: Vec3, val b: Vec3, val c: Vec3, val d: Vec3) {
+    fun at(t: Double): Vec3 {
+        if (t == 0.0) return a
+        if (t == 1.0) return d
+        val middle = b.mix(c, t)
+        return a.mix(b, t).mix(middle, t).mix(middle.mix(c.mix(d, t), t), t)
+    }
+
+    // The difference from the chord is itself a Bezier curve. Its control polygon
+    // bounds both lateral deviation and uneven parameter speed on straight lines.
+    fun flatten(tolerance: Double, emit: (Double, Vec3) -> Unit) {
+        require(tolerance.isFinite() && tolerance > 0) { "Invalid path tolerance" }
+        fun split(q: Cubic, lo: Double, hi: Double, depth: Int) {
+            if (
+                q.b.distance(q.a.mix(q.d, 1.0 / 3)) <= tolerance &&
+                    q.c.distance(q.a.mix(q.d, 2.0 / 3)) <= tolerance
+            ) {
+                emit(hi, q.d)
+                return
+            }
+            require(depth < 24) { "Path precision exceeds subdivision limit" }
+            val ab = q.a.mix(q.b, 0.5)
+            val bc = q.b.mix(q.c, 0.5)
+            val cd = q.c.mix(q.d, 0.5)
+            val left = ab.mix(bc, 0.5)
+            val right = bc.mix(cd, 0.5)
+            val mid = left.mix(right, 0.5)
+            val time = (lo + hi) / 2
+            split(Cubic(q.a, ab, left, mid), lo, time, depth + 1)
+            split(Cubic(mid, right, cd, q.d), time, hi, depth + 1)
+        }
+        split(this, 0.0, 1.0, 0)
+    }
+}
+
+// Convert nonuniform Catmull-Rom tangents to Bezier controls once per leg.
+// One-sided endpoint tangents are equivalent to reflected phantom points.
+internal fun path(points: List<Point>, i: Int, curve: Curve): Cubic {
+    val a = points[i].position
+    val d = points[i + 1].position
+    val h = sqrt(a.distance(d))
+    require(h > 0 && h.isFinite()) { "Invalid leg $i: use holdSeconds for a stationary camera" }
+    fun control(start: Vec3, end: Vec3, previous: Vec3?): Vec3 {
+        if (previous == null || curve == Curve.LINEAR) return start.mix(end, 1.0 / 3)
+        val k = sqrt(previous.distance(start))
+        require(k > 0 && k.isFinite()) { "Duplicate or invalid adjacent points near leg $i" }
+        val tangent = (start - previous) * (h / (h + k) * (h / k)) + (end - start) * (k / (h + k))
+        return start + tangent * (1.0 / 3)
+    }
+    return Cubic(
+        a,
+        control(a, d, points.getOrNull(i - 1)?.position),
+        control(d, a, points.getOrNull(i + 2)?.position),
+        d,
+    )
+}
+
+internal class Arc(val cubic: Cubic, consume: () -> Unit) {
+    private val distances = ArrayList<Double>()
+    private val parameters = ArrayList<Double>()
+    val length: Double
+        get() = distances.last()
+
+    init {
+        var previous = cubic.a
+        distances.add(0.0)
+        parameters.add(0.0)
+        cubic.flatten(0.0001) { t, p ->
+            consume()
+            val next = length + previous.distance(p)
+            require(next.isFinite() && next > length) { "Unresolvable path segment" }
+            distances.add(next)
+            parameters.add(t)
+            previous = p
+        }
+    }
+
+    fun sample(fraction: Double): Vec3 {
+        val distance = fraction * length
+        val found = distances.binarySearch(distance)
+        if (found >= 0) return cubic.at(parameters[found])
+        val upper = found.inv()
+        val lower = upper - 1
+        val u = (distance - distances[lower]) / (distances[upper] - distances[lower])
+        return cubic.at(parameters[lower] + u * (parameters[upper] - parameters[lower]))
+    }
+}
