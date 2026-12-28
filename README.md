@@ -1,52 +1,18 @@
 # Grounds Cinematic
 
-The C0.0 prototype samples a camera flight on JVM 25. The Kotlin core exposes a Java API and has no Minecraft runtime dependency.
+A Kotlin camera library for JVM 25 with a Java API. The core samples camera paths and pans without a Minecraft server or Grounds services. Optional modules add JSON editing and Minestom playback.
 
-Run `./gradlew test`, `./gradlew spotlessApply` and `./gradlew build` from the repository root.
+## Quick start
 
-## Sampling a flight
-
-```kotlin
-import gg.grounds.cinematic.core.*
-
-val focus = Vec3(8.0, 3.0, 5.0)
-val flight = Flight(
-    points = listOf(
-        Point(Vec3(0.0, 2.0, 0.0), focus),
-        Point(Vec3(5.0, 4.0, 1.0), focus, holdSeconds = 1.0),
-        Point(Vec3(12.0, 2.0, 3.0), focus)
-    ),
-    legs = listOf(Leg(speed = 4.0), Leg(seconds = 3.0)),
-    totalSeconds = 10.0
-)
-val pose = flight.sample(2.5)
-val preview = flight.polyline(maxDeviation = 0.02)
-```
-
-All times use seconds. Positions and targets share one coordinate system in blocks. Translate both by the host anchor. Construct once per edit and sample from elapsed monotonic time. The host owns chunk preparation, orientation, camera control and cleanup.
-
-- Centripetal Catmull-Rom is the default. Choose `Curve.LINEAR` for straight segments. A bounded adaptive chord table approximates travel distance. The preview uses the same curves with a separate spatial tolerance.
-- Each leg uses blocks per second or an explicit duration. A requested total scales flexible durations proportionally after reserving holds and fixed durations. Arrival times precede holds. Smoothstep eases each selected leg independently, stopping at its boundaries.
-- The target interpolates between adjacent targets using eased travel progress. Sampling clamps to the clip. Invalid parameters or a sampled camera coinciding with its target throw `IllegalArgumentException`. Hosts must release camera ownership on failure.
-- Preview vertices approximate geometry. Obtain time markers by sampling at integer seconds. Several seconds can occupy one position during a hold.
-
-## Shared adapter checks
-
-The Gradle test fixtures provide `DemoRoutes.corner()` (five points, 24 seconds) and `DemoRoutes.longFlight()` (512 blocks, 64 seconds). Compare both adapters at identical elapsed times. With a world origin aligned to chunk boundaries the short path crosses x = 16. The long path tests distance numerically. Chunk visibility, camera motion and private editor displays still require in-client verification.
-
-## Use from a standalone Java project
-
-With JDK 25 installed, run these commands from a fresh checkout. Gradle resolves public dependencies and places the snapshot in a local directory inside this checkout.
+Build with JDK 25 and run the [Minestom demo](examples/minestom).
 
 ```sh
-./gradlew :cinematic-core:publishAllPublicationsToDemoRepository
-./gradlew -p examples/java run
+./gradlew build
+./gradlew :examples:minestom:run
 ```
 
-The [Java example](examples/java) is a separate Gradle build. It consumes the Maven coordinate `gg.grounds:cinematic-core:0.1.0-SNAPSHOT` from `build/demo-repo`. For your own project, point a Maven repository at the absolute path of that directory and include Maven Central for the Kotlin standard library. The prototype has no hosted release yet.
+Connect a Java Edition 26.4.1 client to `127.0.0.1:25589` and try `/sequence reprise`. Press Shift to stop.
 
-The core requires no server, player account, Grounds services, private repositories, resource packs or credentials. Supply your own clock and world coordinates. Host-specific playback, permissions and networking belong in separate adapters.
+[Library and Java example](https://github.com/groundsgg/docs/blob/9548cefe2f15cc18aabc7d43344cc7a443883a21/reference/libraries/cinematic/index.mdx) · [Minestom guide](https://github.com/groundsgg/docs/blob/9548cefe2f15cc18aabc7d43344cc7a443883a21/reference/libraries/cinematic/minestom.mdx) · [JSON formats](https://github.com/groundsgg/docs/blob/9548cefe2f15cc18aabc7d43344cc7a443883a21/reference/libraries/cinematic/formats.mdx)
 
-## License
-
-[MIT](LICENSE). See [NOTICE](NOTICE) for the Gradle Wrapper.
+[Contributing](CONTRIBUTING.md) · [MIT license](LICENSE) · [Third-party notices](NOTICE)

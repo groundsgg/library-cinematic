@@ -1,0 +1,231 @@
+import gg.grounds.cinematic.core.*
+import gg.grounds.cinematic.editor.CinematicFiles
+import gg.grounds.cinematic.minestom.*
+import java.io.IOException
+import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
+import net.minestom.server.MinecraftServer
+import net.minestom.server.command.builder.Command
+import net.minestom.server.command.builder.arguments.ArgumentType
+import net.minestom.server.coordinate.Pos
+import net.minestom.server.coordinate.Vec
+import net.minestom.server.entity.Player
+import net.minestom.server.event.entity.EntityDespawnEvent
+import net.minestom.server.event.player.*
+import net.minestom.server.instance.block.Block
+import net.minestom.server.network.packet.server.play.*
+
+// Dedicated demo world only: the player's body stays on the spawn platform.
+private class Window(val player: Player) : DisplayCamera.Terrain {
+    val world = player.instance!!
+    private var center: Pair<Int, Int>? = null
+    private var sent = emptySet<Pair<Int, Int>>()
+
+    override fun ready(position: Pos): Boolean {
+        val next = position.chunkX() to position.chunkZ()
+        if (center == next) return true
+        val radius = player.effectiveViewDistance()
+        val visible = buildSet {
+            for (x in next.first - radius..next.first + radius) for (z in
+                next.second - radius..next.second + radius) add(x to z)
+        }
+        if (visible.any { (x, z) -> world.getChunk(x, z) == null }) return false
+        player.sendPacket(UpdateViewPositionPacket(next.first, next.second))
+        for ((x, z) in sent - visible) player.sendPacket(UnloadChunkPacket(x, z))
+        for ((x, z) in visible - sent) player.sendPacket(world.getChunk(x, z)!!.fullDataPacket)
+        center = next
+        sent = visible
+        return true
+    }
+
+    override fun close() {
+        if (!player.isOnline || player.instance !== world || center == null) return
+        val x = player.position.chunkX()
+        val z = player.position.chunkZ()
+        player.sendPacket(UpdateViewPositionPacket(x, z))
+        for ((cx, cz) in sent) if (
+            kotlin.math.abs(cx - x) > player.effectiveViewDistance() ||
+                kotlin.math.abs(cz - z) > player.effectiveViewDistance()
+        )
+            player.sendPacket(UnloadChunkPacket(cx, cz))
+        val r = player.effectiveViewDistance()
+        for (cx in x - r..x + r) for (cz in z - r..z + r) world
+            .getChunk(cx, cz)
+            ?.let(player::sendChunk)
+    }
+}
+
+fun main(args: Array<String>) {
+    val server = MinecraftServer.init()
+    val world = MinecraftServer.getInstanceManager().createInstanceContainer()
+    world.setChunkSupplier({ instance, x, z ->
+        net.minestom.server.instance.LightingChunk(instance, x, z)
+    })
+    world.setGenerator { unit ->
+        val origin = unit.absoluteStart()
+        val x = origin.blockX()
+        val z = origin.blockZ()
+        unit.modifier().fillHeight(62, 64, Block.STONE_BRICKS)
+        unit
+            .modifier()
+            .fillHeight(64, 65, if ((x + z) % 32 == 0) Block.MOSS_BLOCK else Block.GRASS_BLOCK)
+        for (y in 65..76) for (dx in 0..2) for (dz in 0..2) {
+            unit
+                .modifier()
+                .setBlock(
+                    x + 8 + dx,
+                    y,
+                    z + 8 + dz,
+                    if (y == 76) Block.SEA_LANTERN
+                    else if (x == 256 || x == 0) Block.GOLD_BLOCK else Block.CUT_COPPER,
+                )
+        }
+    }
+    world.viewDistance(7)
+    for (x in -8..40) for (z in -8..8) world.loadChunk(x, z).join()
+    val active = ConcurrentHashMap<Player, Playback>()
+    val events = MinecraftServer.getGlobalEventHandler()
+    val spawnSlot = java.util.concurrent.atomic.AtomicInteger()
+    events.addListener(AsyncPlayerConfigurationEvent::class.java) {
+        it.spawningInstance = world
+        val offset = (spawnSlot.getAndIncrement() % 4) * 2.0
+        it.player.respawnPoint = Pos(0.5 + offset, 65.0, 6.5 - offset, -45f, 0f)
+    }
+    fun start(
+        player: Player,
+        long: Boolean,
+        effect: String? = null,
+    ) {
+        if (player.instance !== world || !player.isOnline) return
+        active.computeIfAbsent(player) {
+            player.sendActionBar(net.kyori.adventure.text.Component.empty())
+            Playback(
+                if (long) DemoRoutes.longFlight() else DemoRoutes.corner(),
+                if (long) Vec.ZERO else Vec(0.0, 71.5, 0.0),
+                DisplayCamera(
+                    player,
+                    Window(player),
+                    Presentation(
+                        effects =
+                            listOfNotNull(
+                                effect?.let { net.kyori.adventure.key.Key.key("cinematic", it) }
+                            )
+                    ),
+                ),
+            )
+        }
+    }
+    val editor =
+        CameraEditor(
+            java.nio.file.Path.of("cinematics"),
+            { it.instance === world },
+            { active.containsKey(it) },
+        ) { player, flight ->
+            active.computeIfAbsent(player) {
+                Playback(flight, Vec.ZERO, DisplayCamera(player, Window(player)))
+            }
+        }
+    editor.previewDraft = { player, draft ->
+        active.computeIfAbsent(player) {
+            Playback.sequence(draft.compile(), Vec.ZERO, player, Window(player))
+        }
+    }
+    MinecraftServer.getCommandManager().register(editor)
+    events.addListener(PlayerPacketEvent::class.java, editor::packet)
+    events.addListener(PlayerCustomClickEvent::class.java, editor::click)
+    fun command(name: String, action: (Player) -> Unit) {
+        val cmd = Command(name)
+        cmd.setDefaultExecutor { sender, _ -> if (sender is Player) action(sender) }
+        MinecraftServer.getCommandManager().register(cmd)
+    }
+    val assets = CinematicFiles(Path.of(System.getProperty("cinematic.assets", "cinematics")))
+    val sequence = Command("sequence")
+    val name = ArgumentType.Word("id")
+    val pack = ArgumentType.Literal("pack")
+    sequence.setDefaultExecutor { sender, _ -> sender.sendMessage("Use /sequence <id> [pack].") }
+    fun playSequence(p: Player, id: String, packed: Boolean) {
+        if (p.instance !== world || !p.isOnline || active.containsKey(p)) return
+        val plan =
+            try {
+                assets.load(id)
+            } catch (_: IllegalArgumentException) {
+                p.sendMessage("Check the sequence name, paths and cue points.")
+                return
+            } catch (_: IOException) {
+                p.sendMessage("Your sequence could not be read. Check the asset files.")
+                return
+            }
+        active.computeIfAbsent(p) {
+            p.sendActionBar(net.kyori.adventure.text.Component.empty())
+            Playback.sequence(plan, Vec.ZERO, p, Window(p), packed)
+        }
+    }
+    sequence.addSyntax(
+        { sender, ctx -> if (sender is Player) playSequence(sender, ctx.get(name), false) },
+        name,
+    )
+    sequence.addSyntax(
+        { sender, ctx -> if (sender is Player) playSequence(sender, ctx.get(name), true) },
+        name,
+        pack,
+    )
+    MinecraftServer.getCommandManager().register(sequence)
+    command("cinema") { start(it, false, "showcase") }
+    command("shortflight") { start(it, false) }
+    for (effect in listOf("vignette", "noir", "warm")) command(effect) { start(it, false, effect) }
+    command("longflight") { start(it, true) }
+    command("pause") { active[it]?.pause() }
+    command("resume") { active[it]?.resume() }
+    command("slow") { active[it]?.speed = 0.5 }
+    command("normal") { active[it]?.speed = 1.0 }
+    command("fast") { active[it]?.speed = 2.0 }
+    command("stopflight") { active.remove(it)?.stop() }
+    command("skip") { active.remove(it)?.skip() }
+    events.addListener(PlayerInputEvent::class.java) {
+        if (it.hasPressedShiftKey()) active.remove(it.player)?.skip()
+    }
+    events.addListener(PlayerMoveEvent::class.java) {
+        if (active.containsKey(it.player)) it.isCancelled = true
+    }
+    events.addListener(PlayerDisconnectEvent::class.java) {
+        editor.forget(it.player)
+        active.remove(it.player)?.close()
+    }
+    events.addListener(EntityDespawnEvent::class.java) {
+        (it.entity as? Player)?.let { p ->
+            editor.forget(p)
+            active.remove(p)?.close()
+        }
+    }
+    events.addListener(PlayerTickEvent::class.java) { event ->
+        val p = event.player
+        editor.tick(p)
+        val playback = active[p] ?: return@addListener
+        try {
+            if (p.instance !== world) playback.close() else playback.tick(System.nanoTime())
+        } finally {
+            if (playback.result != null && active.remove(p, playback))
+                p.sendActionBar(
+                    net.kyori.adventure.text.Component.text("Your flight: ${playback.result}")
+                )
+        }
+    }
+    events.addListener(PlayerSpawnEvent::class.java) { event ->
+        event.player.isAllowFlying = true
+        if (args.isEmpty()) editor.enter(event.player)
+        if (args.isEmpty())
+            event.player.sendActionBar(
+                net.kyori.adventure.text.Component.text(
+                    "Use /cine to edit or /cinema to watch. Press Shift to skip."
+                )
+            )
+        if (args.singleOrNull() in listOf("short", "long")) {
+            event.player
+                .scheduler()
+                .buildTask(Runnable { start(event.player, args.single() == "long") })
+                .delay(net.minestom.server.timer.TaskSchedule.seconds(6))
+                .schedule()
+        }
+    }
+    server.start("127.0.0.1", System.getProperty("cinematic.port", "25589").toInt())
+}

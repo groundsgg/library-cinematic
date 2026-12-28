@@ -13,8 +13,13 @@ public class CameraDemo {
             List.of(new Leg(3), new Leg(3)),
             Curve.CENTRIPETAL,
             6.0);
+    Pan pan = new Pan(List.of(new PanKey(0, 170, 0), new PanKey(6, -170, 15)));
+    Aim moving = (time, camera) -> new Vec3(time, 1, 4);
+    if (!flight.sample(3, moving).getLookAt().equals(new Vec3(3, 1, 4))) {
+      throw new AssertionError("Unexpected moving target");
+    }
     for (int second = 0; second <= 6; second++) {
-      System.out.println(second + "s " + flight.sample(second));
+      System.out.println(second + "s " + flight.sample(second, pan));
     }
     if (!flight.sample(6).getPosition().equals(new Vec3(8, 3, 0))) {
       throw new AssertionError("Unexpected final position");

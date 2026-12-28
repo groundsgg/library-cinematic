@@ -1,0 +1,38 @@
+{
+  "type": "camera-path",
+  "version": 1,
+  "points": [
+    {
+      "position": [
+        10,
+        68,
+        4
+      ],
+      "lookAt": [
+        0,
+        66,
+        0
+      ],
+      "holdSeconds": 0.0,
+      "speed": 3.6,
+      "easing": "CONSTANT",
+      "cut": false
+    },
+    {
+      "position": [
+        5,
+        70,
+        10
+      ],
+      "lookAt": [
+        0,
+        66,
+        0
+      ],
+      "holdSeconds": 0.0,
+      "speed": 2.4,
+      "easing": "CONSTANT",
+      "cut": false
+    }
+  ]
+}

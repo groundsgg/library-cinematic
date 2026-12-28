@@ -1,0 +1,27 @@
+{
+  "type": "cinematic",
+  "version": 3,
+  "shots": [
+    {
+      "path": "terrace",
+      "cues": [
+        {
+          "point": 1,
+          "caption": "",
+          "sound": "NONE",
+          "grade": "WARM",
+          "transition": "BARS_IN",
+          "effects": { "durationMs": 1500, "strength": 50, "vignette": 75, "bloom": 25 }
+        },
+        {
+          "point": 2,
+          "caption": "",
+          "sound": "NONE",
+          "grade": "KEEP",
+          "transition": "FADE_OUT",
+          "effects": { "durationMs": 2000, "strength": 100, "vignette": 0, "bloom": 0 }
+        }
+      ]
+    }
+  ]
+}

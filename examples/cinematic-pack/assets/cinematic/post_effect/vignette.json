@@ -1,0 +1,22 @@
+{
+  "targets": { "color_buffer": {} },
+  "passes": [
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "cinematic:post/vignette",
+      "inputs": [{ "sampler_name": "In", "target": "minecraft:main" }],
+      "output": "color_buffer"
+    },
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "minecraft:post/blit",
+      "inputs": [{ "sampler_name": "In", "target": "color_buffer" }],
+      "uniforms": {
+        "BlitConfig": [
+          { "name": "ColorModulate", "type": "vec4", "value": [1, 1, 1, 1] }
+        ]
+      },
+      "output": "minecraft:main"
+    }
+  ]
+}

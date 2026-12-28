@@ -2,6 +2,13 @@ package gg.grounds.cinematic.core
 
 import kotlin.math.sqrt
 
+/**
+ * A finite coordinate in blocks.
+ *
+ * @property x Horizontal X coordinate.
+ * @property y Height.
+ * @property z Horizontal Z coordinate.
+ */
 public data class Vec3(public val x: Double, public val y: Double, public val z: Double) {
     init {
         require(x.isFinite() && y.isFinite() && z.isFinite()) { "Coordinates must be finite" }
@@ -18,16 +25,35 @@ public data class Vec3(public val x: Double, public val y: Double, public val z:
     internal fun distance(v: Vec3) = Math.hypot(Math.hypot(x - v.x, y - v.y), z - v.z)
 }
 
+/** Interpolation of camera positions between nodes. */
 public enum class Curve {
+    /** Connect points with straight segments. */
     LINEAR,
+    /** Follow a centripetal Catmull–Rom spline through the points. */
     CENTRIPETAL,
 }
 
+/** Progress within one leg, pan interval or intensity interval. */
 public enum class Easing {
+    /** Linear progress over time. */
     CONSTANT,
-    SMOOTHSTEP,
+    /** Ease in and out with zero slope at each boundary. */
+    SMOOTHSTEP;
+
+    internal fun progress(u: Double): Double =
+        when (this) {
+            CONSTANT -> u
+            SMOOTHSTEP -> (u * u * (3 - 2 * u)).coerceIn(0.0, 1.0)
+        }
 }
 
+/**
+ * Camera key before its outgoing leg.
+ *
+ * @property position Eye coordinates.
+ * @property lookAt Target in the same coordinate system, distinct from the eye.
+ * @property holdSeconds Nonnegative time at this position before travel resumes.
+ */
 public data class Point
 @JvmOverloads
 constructor(
@@ -41,6 +67,12 @@ constructor(
     }
 }
 
+/**
+ * A sampled camera frame.
+ *
+ * @property position Eye coordinates in blocks.
+ * @property lookAt Point that defines the viewing direction from the eye.
+ */
 public data class Pose(public val position: Vec3, public val lookAt: Vec3) {
     init {
         require(position.distance(lookAt) > 1e-9) { "Camera and target coincide during playback" }
@@ -84,7 +116,7 @@ internal data class Cubic(val a: Vec3, val b: Vec3, val c: Vec3, val d: Vec3) {
 
 // Convert nonuniform Catmull-Rom tangents to Bezier controls once per leg.
 // One-sided endpoint tangents are equivalent to reflected phantom points.
-internal fun path(points: List<Point>, i: Int, curve: Curve): Cubic {
+internal fun path(points: List<Point>, i: Int, curve: Curve, legs: List<Leg>): Cubic {
     val a = points[i].position
     val d = points[i + 1].position
     val h = sqrt(a.distance(d))
@@ -98,12 +130,22 @@ internal fun path(points: List<Point>, i: Int, curve: Curve): Cubic {
     }
     return Cubic(
         a,
-        control(a, d, points.getOrNull(i - 1)?.position),
-        control(d, a, points.getOrNull(i + 2)?.position),
+        control(
+            a,
+            d,
+            if (legs.getOrNull(i - 1)?.cut == true) null else points.getOrNull(i - 1)?.position,
+        ),
+        control(
+            d,
+            a,
+            if (legs.getOrNull(i + 1)?.cut == true) null else points.getOrNull(i + 2)?.position,
+        ),
         d,
     )
 }
 
+// Equal steps in the cubic parameter do not cover equal distances. Cache a distance-to-parameter
+// table once so each viewer can sample the original curve at constant speed with one binary search.
 internal class Arc(val cubic: Cubic, consume: () -> Unit) {
     private val distances = ArrayList<Double>()
     private val parameters = ArrayList<Double>()
