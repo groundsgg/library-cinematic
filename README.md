@@ -55,6 +55,15 @@ The Minestom demo plays the draft with `/cine play`. When embedding `CameraEdito
 
 Pan times scale proportionally when a route edit changes total duration. Removing all but one camera point clears the pan. Drafts with pans use version 3. Export keeps the pan in the sequence and leaves the path reusable.
 
+### Preview controls for host applications
+
+Create one `PreviewClock(plan)` and `CueTrack(plan, output, packed)` per viewer. Start ticking after camera preparation. Use `clock.tick(monotonicNanoseconds)` for the pose and cue time. Check completion after advancing the cues. Keep a paused camera on the displayed pose even if a live target moves.
+
+- Call `clock.pause()` and `track.freeze(clock.seconds)` to hold the current frame. The host stops its own active sounds. Call `clock.resume()` to continue on the next tick.
+- Call `clock.jump(index)`, `clock.previous()` or `clock.next()` to pause on a point. Indices start at zero. Simultaneous arrivals at a cut share one visible stop.
+- Call `track.seek(clock.seconds)` and snap the camera to `plan.sample(clock.seconds)`. Seeking restores the latest caption and visual effects without playing skipped sounds. Future arrivals fire again after a backwards jump.
+- Normal transitions use the animated pack passes. Interrupting a transition switches that ramp to the pack's static intensity levels until it finishes.
+
 ## Shared adapter checks
 
 The Gradle test fixtures provide `DemoRoutes.corner()` (five points, 24 seconds) and `DemoRoutes.longFlight()` (512 blocks, 64 seconds). Compare both adapters at identical elapsed times. With a world origin aligned to chunk boundaries the short path crosses x = 16. The long path tests distance numerically. Chunk visibility, camera motion and private editor displays still require in-client verification.
