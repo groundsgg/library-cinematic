@@ -1,6 +1,9 @@
 package gg.grounds.cinematic.minestom
 
 import gg.grounds.cinematic.core.*
+import gg.grounds.cinematic.editor.Arrival
+import gg.grounds.cinematic.editor.CompiledCinematic
+import gg.grounds.cinematic.editor.Timeline
 import java.util.UUID
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.coordinate.Vec
@@ -23,15 +26,42 @@ public interface CameraView : AutoCloseable {
 
     public fun move(position: Pos)
 
+    public fun cut(position: Pos): Unit = move(position)
+
     public fun advance(seconds: Double) {}
 }
 
 /** Single-use playback, driven from the player's tick. Supply monotonic nanoseconds. */
-public class Playback(
-    private val flight: Flight,
+public class Playback
+private constructor(
+    private val duration: Double,
+    private val sample: (Double) -> Pose,
+    private val timeline: Timeline?,
+    private val onArrival: (Arrival) -> Unit,
     private val anchor: Vec,
     private val view: CameraView,
 ) : AutoCloseable {
+    public constructor(
+        flight: Flight,
+        anchor: Vec,
+        view: CameraView,
+    ) : this(flight.duration, flight::sample, null, {}, anchor, view)
+
+    @JvmOverloads
+    public constructor(
+        cinematic: CompiledCinematic,
+        anchor: Vec,
+        view: CameraView,
+        onArrival: (Arrival) -> Unit = {},
+    ) : this(
+        cinematic.duration,
+        cinematic::sample,
+        cinematic.timeline(),
+        onArrival,
+        anchor,
+        view,
+    )
+
     private var requested: Long? = null
     private var started: Long? = null
     public var result: Result? = null
@@ -51,11 +81,18 @@ public class Playback(
                 if (!view.prepare(pos)) return
                 view.show(pos)
                 started = now
+                timeline?.advanceTo(0.0, onArrival)
             } else {
                 val elapsed = (now - start) / 1e9
-                view.move(position(elapsed))
-                view.advance(elapsed.coerceIn(0.0, flight.duration))
-                if (elapsed >= flight.duration) finish(Result.COMPLETED)
+                var cut = false
+                timeline?.advanceTo(elapsed) {
+                    cut = cut || it.cut
+                    onArrival(it)
+                }
+                if (result != null) return
+                if (cut) view.cut(position(elapsed)) else view.move(position(elapsed))
+                view.advance(elapsed.coerceIn(0.0, duration))
+                if (elapsed >= duration) finish(Result.COMPLETED)
             }
         } catch (e: Exception) {
             finish(Result.FAILED)
@@ -64,7 +101,7 @@ public class Playback(
     }
 
     private fun position(time: Double): Pos {
-        val pose = flight.sample(time)
+        val pose = sample(time)
         val p = pose.position
         val target = pose.lookAt
         return Pos(p.x + anchor.x(), p.y + anchor.y(), p.z + anchor.z())
@@ -115,15 +152,7 @@ constructor(
                 Vec.ZERO,
             )
         )
-        player.sendPacket(
-            EntityMetaDataPacket(
-                id,
-                mapOf(
-                    MetadataDef.Display.POSITION_ROTATION_INTERPOLATION_DURATION.index() to
-                        Metadata.VarInt(2)
-                ),
-            )
-        )
+        interpolation(2)
         player.sendPacket(CameraPacket(id))
     }
 
@@ -142,7 +171,32 @@ constructor(
         }
     }
 
+    private fun interpolation(ticks: Int) {
+        player.sendPacket(
+            EntityMetaDataPacket(
+                id,
+                mapOf(
+                    MetadataDef.Display.POSITION_ROTATION_INTERPOLATION_DURATION.index() to
+                        Metadata.VarInt(ticks)
+                ),
+            )
+        )
+    }
+
+    private var resumeInterpolation = false
+
+    override fun cut(position: Pos) {
+        interpolation(0)
+        resumeInterpolation = false
+        move(position)
+        resumeInterpolation = true
+    }
+
     override fun move(position: Pos) {
+        if (resumeInterpolation) {
+            interpolation(2)
+            resumeInterpolation = false
+        }
         check(terrain.ready(position)) { "Camera terrain unavailable" }
         player.sendPacket(
             EntityPositionSyncPacket(

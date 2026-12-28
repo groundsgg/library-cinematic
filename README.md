@@ -174,3 +174,19 @@ A `CameraNode` stores its cue and outgoing leg. Routes without events or hard cu
 Captions accept up to 64 characters without control characters. Sounds are `NONE`, `CLICK`, `WIND`, `PORTAL` or `SPLASH`. Grades are `KEEP`, `CLEAR`, `WARM`, `NOIR`, `VIGNETTE` or `BLOOM`. Transitions are `NONE`, `FADE_IN`, `FADE_OUT`, `BARS_IN` or `BARS_OUT`. A cut holds the pose until the next arrival. Use `Flight.segments` to draw paths with gaps at cuts.
 
 Create a new `Timeline(draft)` per playback and call `advance(elapsedSeconds)` with the camera clock. Each arrival, including point zero, emits its zero-based index and cue once. The host renders the effects and handles cleanup. The Paper editor supports these cues. The Minestom demo retains its separate effect showcase.
+
+### Reusable camera paths and sequences
+
+A [camera path](examples/cinematics/paths/orbit.json) contains positions, look targets, holds, speed, easing and cuts. A [cinematic](examples/cinematics/sequences/reprise.json) lists shots in playback order. Each shot references a path by ID and has its own `cues` array. Use an empty array for a shot without events. JSON point numbers start at 1. Kotlin indices start at 0. Each point accepts one cue per shot.
+
+```kotlin
+val files = CinematicFiles(Path.of("examples/cinematics"))
+val plan = files.load("reprise")
+val cursor = plan.timeline()
+val pose = plan.sample(elapsedSeconds)
+cursor.advanceTo(elapsedSeconds) { arrival -> render(arrival.cue) }
+```
+
+Create one cursor per playback and advance it with the same clock used for sampling. At a join the camera cuts to the incoming shot. If the outgoing and incoming points share a timestamp, both arrivals fire in that order. Effects persist until another cue changes them. Minestom's `Playback(plan, anchor, view) { arrival -> ... }` manages its own cursor and calls the host for each arrival.
+
+Use `files.export(id, draft)` to split an existing draft into two new files. IDs match `[a-z0-9_-]{1,48}`. Loading resolves all paths and validates cue references before playback. For other storage backends, use `Cinematic.fromJson(text).compile { id -> CameraPath.fromJson(readPath(id)) }`. The resolver runs once per distinct ID per compilation.

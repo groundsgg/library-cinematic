@@ -9,6 +9,13 @@ class PlaybackTest {
     class View : CameraView {
         var ready = true
         var closes = 0
+        var cuts = 0
+
+        override fun cut(position: Pos) {
+            cuts++
+            move(position)
+        }
+
         var fail = false
         val frames = mutableListOf<Pos>()
 

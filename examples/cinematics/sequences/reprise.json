@@ -1,0 +1,30 @@
+{
+  "type": "cinematic",
+  "version": 1,
+  "shots": [
+    {
+      "path": "orbit",
+      "cues": [
+        {
+          "point": 1,
+          "caption": "First pass",
+          "sound": "NONE",
+          "grade": "WARM",
+          "transition": "NONE"
+        }
+      ]
+    },
+    {
+      "path": "orbit",
+      "cues": [
+        {
+          "point": 1,
+          "caption": "Second pass",
+          "sound": "NONE",
+          "grade": "NOIR",
+          "transition": "NONE"
+        }
+      ]
+    }
+  ]
+}

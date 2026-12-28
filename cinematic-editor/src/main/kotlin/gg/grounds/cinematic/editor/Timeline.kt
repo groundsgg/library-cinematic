@@ -38,15 +38,18 @@ data class Cue(
 }
 
 /** Per-playback cursor. Never skip events if one server tick spans several points. */
-class Timeline(private val draft: CameraDraft) {
-    private val flight = requireNotNull(draft.flight)
+class Timeline internal constructor(private val plan: CompiledCinematic) {
+    constructor(draft: CameraDraft) : this(draft.compile())
+
     private var next = 0
 
-    fun advance(seconds: Double, emit: (Int, Cue) -> Unit) {
+    fun advance(seconds: Double, emit: (Int, Cue) -> Unit) =
+        advanceTo(seconds) { emit(it.point, it.cue) }
+
+    fun advanceTo(seconds: Double, emit: (Arrival) -> Unit) {
         require(seconds.isFinite() && seconds >= 0.0)
-        while (next < draft.nodes.size && flight.arrivals[next] <= seconds) {
-            val index = next++
-            emit(index, draft.nodes[index].cue)
-        }
+        while (next < plan.arrivals.size && plan.arrivals[next].seconds <= seconds) emit(
+            plan.arrivals[next++]
+        )
     }
 }

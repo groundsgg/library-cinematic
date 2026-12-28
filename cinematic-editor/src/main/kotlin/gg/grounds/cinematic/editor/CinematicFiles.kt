@@ -1,0 +1,55 @@
+package gg.grounds.cinematic.editor
+
+import java.nio.file.*
+
+/** World-local, immutable exports. Resolve the complete sequence before taking the camera. */
+class CinematicFiles(private val directory: Path) {
+    private fun file(folder: String, id: String): Path {
+        require(assetId.matches(id))
+        val parent = directory.resolve(folder)
+        require(!Files.isSymbolicLink(directory) && !Files.isSymbolicLink(parent))
+        return parent.resolve("$id.json")
+    }
+
+    private fun read(path: Path): String {
+        require(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && Files.size(path) <= 262144)
+        return Files.readString(path)
+    }
+
+    fun load(id: String): CompiledCinematic {
+        val cinematic = Cinematic.fromJson(read(file("sequences", id)))
+        return cinematic.compile { CameraPath.fromJson(read(file("paths", it))) }
+    }
+
+    fun export(id: String, draft: CameraDraft) {
+        val sequence = file("sequences", id)
+        val path = file("paths", id)
+        val pathJson = requireNotNull(draft.path).toJson()
+        val sequenceJson = draft.cinematic(id).toJson()
+        require(pathJson.toByteArray().size <= 262144 && sequenceJson.toByteArray().size <= 262144)
+        if (
+            Files.exists(sequence, LinkOption.NOFOLLOW_LINKS) ||
+                Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+        )
+            throw FileAlreadyExistsException(id)
+        Files.createDirectories(sequence.parent)
+        Files.createDirectories(path.parent)
+        writeNew(path, pathJson)
+        try {
+            writeNew(sequence, sequenceJson)
+        } catch (e: Exception) {
+            Files.deleteIfExists(path)
+            throw e
+        }
+    }
+
+    private fun writeNew(path: Path, contents: String) {
+        val tmp = Files.createTempFile(path.parent, "export-", ".tmp")
+        try {
+            Files.writeString(tmp, contents)
+            Files.move(tmp, path)
+        } finally {
+            Files.deleteIfExists(tmp)
+        }
+    }
+}
