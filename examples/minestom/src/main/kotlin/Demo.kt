@@ -1,8 +1,12 @@
 import gg.grounds.cinematic.core.*
+import gg.grounds.cinematic.editor.CinematicFiles
 import gg.grounds.cinematic.minestom.*
+import java.io.IOException
+import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 import net.minestom.server.MinecraftServer
 import net.minestom.server.command.builder.Command
+import net.minestom.server.command.builder.arguments.ArgumentType
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.coordinate.Vec
 import net.minestom.server.entity.Player
@@ -129,6 +133,38 @@ fun main(args: Array<String>) {
         cmd.setDefaultExecutor { sender, _ -> if (sender is Player) action(sender) }
         MinecraftServer.getCommandManager().register(cmd)
     }
+    val assets = CinematicFiles(Path.of(System.getProperty("cinematic.assets", "cinematics")))
+    val sequence = Command("sequence")
+    val name = ArgumentType.Word("id")
+    val pack = ArgumentType.Literal("pack")
+    sequence.setDefaultExecutor { sender, _ -> sender.sendMessage("Use /sequence <id> [pack].") }
+    fun playSequence(p: Player, id: String, packed: Boolean) {
+        if (p.instance !== world || !p.isOnline || active.containsKey(p)) return
+        val plan =
+            try {
+                assets.load(id)
+            } catch (_: IllegalArgumentException) {
+                p.sendMessage("Check the sequence name, paths and cue points.")
+                return
+            } catch (_: IOException) {
+                p.sendMessage("Your sequence could not be read. Check the asset files.")
+                return
+            }
+        active.computeIfAbsent(p) {
+            p.sendActionBar(net.kyori.adventure.text.Component.empty())
+            Playback.sequence(plan, Vec.ZERO, p, Window(p), packed)
+        }
+    }
+    sequence.addSyntax(
+        { sender, ctx -> if (sender is Player) playSequence(sender, ctx.get(name), false) },
+        name,
+    )
+    sequence.addSyntax(
+        { sender, ctx -> if (sender is Player) playSequence(sender, ctx.get(name), true) },
+        name,
+        pack,
+    )
+    MinecraftServer.getCommandManager().register(sequence)
     command("cinema") { start(it, false, "showcase") }
     command("shortflight") { start(it, false) }
     for (effect in listOf("vignette", "noir", "warm")) command(effect) { start(it, false, effect) }

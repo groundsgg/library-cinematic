@@ -55,6 +55,7 @@ The core requires no server, player account, Grounds services, private repositor
 
 Run `./gradlew :examples:minestom:run` with JDK 25. Connect a Java Edition 26.4.1 client to `127.0.0.1:25589`. The offline test server listens on loopback only. Keep it local. It creates a disposable world with lit landmarks.
 
+- Use `/sequence reprise` for two shots on the same path with different captions. With the optional pack active, use `/sequence reprise pack` to see the warm and monochrome passes. The Gradle demo reads `examples/cinematics/`. A standalone distribution reads `cinematics/` in its working directory unless you set `-Dcinematic.assets=<directory>`. Copy both `paths/` and `sequences/` from a Paper export to that directory. Coordinates are absolute in the demo.
 - Use `/shortflight` for the 24-second turn or `/longflight` for the 64-second, 512-block crossing. Press Shift or use `/skip` to return. You can also launch with `--args=short` or `--args=long` to start six seconds after spawn.
 - The player stays at the position where playback began. A private empty display carries the view. A second player should retain their own view. Verify both normal completion and early exit. Check the original terrain and movement after each return.
 - The long route looks back at its fixed target after crossing the midpoint. Watch terrain loading on both sides of the crossing and at the far end.
@@ -173,7 +174,7 @@ A `CameraNode` stores its cue and outgoing leg. Routes without events or hard cu
 
 Captions accept up to 64 characters without control characters. Sounds are `NONE`, `CLICK`, `WIND`, `PORTAL` or `SPLASH`. Grades are `KEEP`, `CLEAR`, `WARM`, `NOIR`, `VIGNETTE` or `BLOOM`. Transitions are `NONE`, `FADE_IN`, `FADE_OUT`, `BARS_IN` or `BARS_OUT`. A cut holds the pose until the next arrival. Use `Flight.segments` to draw paths with gaps at cuts.
 
-Create a new `Timeline(draft)` per playback and call `advance(elapsedSeconds)` with the camera clock. Each arrival, including point zero, emits its zero-based index and cue once. The host renders the effects and handles cleanup. The Paper editor supports these cues. The Minestom demo retains its separate effect showcase.
+Create a new `Timeline(draft)` per playback and call `advance(elapsedSeconds)` with the camera clock. Each arrival, including point zero, emits its zero-based index and cue once. The host renders the effects and handles cleanup. Paper and Minestom share `CueTrack` for subtitle timing, sounds, grades, transitions and cuts. For a custom adapter implement `CueOutput`, advance the track once per tick, then check `finished` to allow final cues to finish. Release the output on completion, skip or interruption.
 
 ### Reusable camera paths and sequences
 
@@ -187,6 +188,8 @@ val pose = plan.sample(elapsedSeconds)
 cursor.advanceTo(elapsedSeconds) { arrival -> render(arrival.cue) }
 ```
 
-Create one cursor per playback and advance it with the same clock used for sampling. At a join the camera cuts to the incoming shot. If the outgoing and incoming points share a timestamp, both arrivals fire in that order. Effects persist until another cue changes them. Minestom's `Playback(plan, anchor, view) { arrival -> ... }` manages its own cursor and calls the host for each arrival.
+Create one cursor per playback and advance it with the same clock used for sampling. At a join the camera cuts to the incoming shot. If the outgoing and incoming points share a timestamp, both arrivals fire in that order. Effects persist until another cue changes them. For custom rendering, Minestom's `Playback(plan, anchor, view) { arrival -> ... }` manages its own cursor and calls the host for each arrival.
+
+For the built-in Minestom renderer use `Playback.sequence(plan, anchor, player, terrain, packed = packLoaded)`. It owns the cursor, private camera, captions and sounds. Pack effects default to off. Enable them only after the viewer has loaded the matching pack. Supply a `Presentation` with `underlyingEffects` if another system manages the player's post effects. Tick and close the returned playback like a regular flight.
 
 Use `files.export(id, draft)` to split an existing draft into two new files. IDs match `[a-z0-9_-]{1,48}`. Loading resolves all paths and validates cue references before playback. For other storage backends, use `Cinematic.fromJson(text).compile { id -> CameraPath.fromJson(readPath(id)) }`. The resolver runs once per distinct ID per compilation.

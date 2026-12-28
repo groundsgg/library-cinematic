@@ -90,3 +90,7 @@ val cinematicPack by
     }
 
 tasks.assemble { dependsOn(cinematicPack) }
+
+tasks.named<JavaExec>("run") {
+    systemProperty("cinematic.assets", rootProject.file("examples/cinematics").absolutePath)
+}

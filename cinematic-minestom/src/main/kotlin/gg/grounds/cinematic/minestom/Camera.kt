@@ -3,6 +3,7 @@ package gg.grounds.cinematic.minestom
 import gg.grounds.cinematic.core.*
 import gg.grounds.cinematic.editor.Arrival
 import gg.grounds.cinematic.editor.CompiledCinematic
+import gg.grounds.cinematic.editor.CueTrack
 import gg.grounds.cinematic.editor.Timeline
 import java.util.UUID
 import net.minestom.server.coordinate.Pos
@@ -40,6 +41,7 @@ private constructor(
     private val onArrival: (Arrival) -> Unit,
     private val anchor: Vec,
     private val view: CameraView,
+    private val cues: CueTrack? = null,
 ) : AutoCloseable {
     public constructor(
         flight: Flight,
@@ -62,6 +64,30 @@ private constructor(
         view,
     )
 
+    public companion object {
+        /** Render the full sequence. Enable pack passes only for viewers with the pack loaded. */
+        @JvmStatic
+        @JvmOverloads
+        public fun sequence(
+            plan: CompiledCinematic,
+            anchor: Vec,
+            player: Player,
+            terrain: DisplayCamera.Terrain,
+            packed: Boolean = false,
+            presentation: Presentation = Presentation(),
+        ): Playback {
+            val camera = SequenceCamera(player, DisplayCamera(player, terrain, presentation))
+            return withCues(plan, anchor, camera, CueTrack(plan, camera, packed))
+        }
+
+        internal fun withCues(
+            plan: CompiledCinematic,
+            anchor: Vec,
+            view: CameraView,
+            track: CueTrack,
+        ): Playback = Playback(plan.duration, plan::sample, null, {}, anchor, view, track)
+    }
+
     private var requested: Long? = null
     private var started: Long? = null
     public var result: Result? = null
@@ -81,10 +107,11 @@ private constructor(
                 if (!view.prepare(pos)) return
                 view.show(pos)
                 started = now
+                cues?.advance(0.0)
                 timeline?.advanceTo(0.0, onArrival)
             } else {
                 val elapsed = (now - start) / 1e9
-                var cut = false
+                var cut = cues?.advance(elapsed) ?: false
                 timeline?.advanceTo(elapsed) {
                     cut = cut || it.cut
                     onArrival(it)
@@ -92,7 +119,7 @@ private constructor(
                 if (result != null) return
                 if (cut) view.cut(position(elapsed)) else view.move(position(elapsed))
                 view.advance(elapsed.coerceIn(0.0, duration))
-                if (elapsed >= duration) finish(Result.COMPLETED)
+                if (cues?.finished(elapsed) ?: (elapsed >= duration)) finish(Result.COMPLETED)
             }
         } catch (e: Exception) {
             finish(Result.FAILED)
@@ -161,7 +188,18 @@ constructor(
 
     override fun advance(seconds: Double) {
         if (!visible || timeline == null) return
-        val next = presentation.effectsAt(timeline, seconds)
+        applyEffects(presentation.effectsAt(timeline, seconds))
+    }
+
+    internal fun cueEffects(names: List<String>) {
+        applyEffects(
+            (presentation.baseEffects +
+                    names.map { net.kyori.adventure.key.Key.key("cinematic", it) })
+                .distinct()
+        )
+    }
+
+    private fun applyEffects(next: List<net.kyori.adventure.key.Key>) {
         if (next != lastEffects) {
             player.sendPacket(
                 net.minestom.server.network.packet.server.common.PostEffectsPacket(next)
