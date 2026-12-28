@@ -61,25 +61,43 @@ Run `./gradlew :examples:minestom:run` with JDK 25. Connect a Java Edition 26.4.
 
 ### In-game route editor
 
-Open `/cine` for clickable actions. Double-tap Jump to fly in the demo. Look toward your subject, run `/cine add`, move and repeat. Each point captures your eye position and a target five blocks ahead. Gold marks the points, pink shows their viewing directions and cyan traces the interpolated path. Only you receive the particles. No pack is needed.
+The local demo opens the editor on join. Select a hotbar slot and right-click to use its tool. Open slot 9 to exit, then use `/cine` to return. You can also use `/cine tools`, `/cine exit` and `/cine help`.
 
-| Command                                | Result                                                                   |
-| -------------------------------------- | ------------------------------------------------------------------------ |
-| `/cine list`                           | Show coordinates and timing. Numbering starts at 1.                      |
-| `/cine insert 2`                       | Insert your view before point 2.                                         |
-| `/cine move 2`                         | Replace point 2 with your view and keep its timing.                      |
-| `/cine delete 2`                       | Remove point 2.                                                          |
-| `/cine speed 1 4`                      | Travel from point 1 to 2 at an average of four blocks per second.        |
-| `/cine ease 1 smooth`                  | Ease into and out of that leg. Use `constant` for steady speed.          |
-| `/cine hold 2 1.5`                     | Pause at point 2 for 1.5 seconds.                                        |
-| `/cine hide`, `/cine show`             | Toggle your markers. Editing shows them again.                           |
-| `/cine play`                           | Wait for dust to clear, then fly the current route. Press Shift to stop. |
-| `/cine save tower`, `/cine load tower` | Write or replace your local file, or open it in the editor.              |
-| `/cine clear`, `/cine undo`            | Clear the draft or toggle the last change. Undo also covers loading.     |
+| Slot | Action                                                    |
+| ---- | --------------------------------------------------------- |
+| 1    | Add a camera point at eye level.                          |
+| 2    | Aim at a cube and select it.                              |
+| 3    | Move the selected point to your current view.             |
+| 4    | Set the selected point's target to your eye position.     |
+| 5    | Edit speed, hold time and easing in one dialog.           |
+| 6, 7 | Select the previous or next point, wrapping at both ends. |
+| 8    | Preview the route. Press Shift to stop.                   |
+| 9    | Open the editor menu to manage routes and points.         |
 
-Save before disconnecting. Files live under `cinematics/<player-uuid>/<name>.json` relative to the server working directory. Names use 1–48 lowercase ASCII letters, digits, underscores or hyphens. Use `CameraDraft.fromJson` and `toJson` for version 1. Each point has absolute XYZ arrays for `position` and `lookAt`, a `holdSeconds` value, and outgoing `speed` and `easing` (`CONSTANT` or `SMOOTHSTEP`). A single point can be saved. Playback needs at least two.
+The menu asks before overwriting an existing file. Select a point to insert before it or delete it.
 
-The demo works best near spawn or along the positive X axis within the preloaded corridor. The editor accepts up to 128 points and 8192 path samples. It draws up to 256 particles within 32 blocks every five ticks. To embed it, register `CameraEditor`, provide your own permission and playback callbacks, call `tick(player)` on player ticks and `forget(player)` on departure. Scope the directory to a single world. This local file store runs synchronously and assumes trusted builders.
+The hotbar uses client-only inventory packets. The editor intercepts inventory clicks, drops, swaps and world interactions while active. Leaving resends your current server inventory and restores the original selected slot. Save before disconnecting. Leaving the tools keeps your draft in memory during the session.
+
+Double-tap Jump to fly in the demo. Look toward your subject, run `/cine add`, move and repeat. Each point captures your eye position and a target five blocks ahead. A solid cyan line with direction arrows follows your route. Green marks the start and red marks the end. Only you see these numbered displays. Click a number in `/cine list` or run `/cine select 2` to see the arrival time, incoming travel time and dashed yellow sightline. Return with `/cine overview`. No pack is needed.
+
+| Command                                | Result                                                               |
+| -------------------------------------- | -------------------------------------------------------------------- |
+| `/cine list`                           | Show coordinates and timing. Numbering starts at 1.                  |
+| `/cine insert 2`                       | Insert your view before point 2.                                     |
+| `/cine target 2`                       | Set point 2’s viewing target to your current eye position.           |
+| `/cine move 2`                         | Replace point 2 with your view and keep its timing.                  |
+| `/cine delete 2`                       | Remove point 2.                                                      |
+| `/cine speed 1 4`                      | Travel from point 1 to 2 at an average of four blocks per second.    |
+| `/cine ease 1 smooth`                  | Ease into and out of that leg. Use `constant` for steady speed.      |
+| `/cine hold 2 1.5`                     | Pause at point 2 for 1.5 seconds.                                    |
+| `/cine hide`, `/cine show`             | Toggle your markers. Editing shows them again.                       |
+| `/cine play`                           | Hide the displays and fly your route. Press Shift to stop.           |
+| `/cine save tower`, `/cine load tower` | Write or replace your local file, or open it in the editor.          |
+| `/cine clear`, `/cine undo`            | Clear the draft or toggle the last change. Undo also covers loading. |
+
+Files live under `cinematics/<player-uuid>/<name>.json` relative to the server working directory. Names use 1–48 lowercase ASCII letters, digits, underscores or hyphens. Use `CameraDraft.fromJson` and `toJson` for version 1. Each point has absolute XYZ arrays for `position` and `lookAt`, a `holdSeconds` value, and outgoing `speed` and `easing` (`CONSTANT` or `SMOOTHSTEP`). A single point can be saved. Playback needs at least two.
+
+The demo works best near spawn or along the positive X axis within the preloaded corridor. The editor accepts up to 128 points, 3200 blocks and 8192 path vertices. It keeps up to 384 nearby displays within 48 blocks. To embed it, register `CameraEditor`, provide your own permission and playback callbacks, forward `PlayerPacketEvent` to `packet` and `PlayerCustomClickEvent` to `click`, call `tick(player)` on player ticks and `forget(player)` on departure. Scope the directory to a single world. This local file store runs synchronously and assumes trusted builders.
 
 ### Integrating the experimental adapter
 

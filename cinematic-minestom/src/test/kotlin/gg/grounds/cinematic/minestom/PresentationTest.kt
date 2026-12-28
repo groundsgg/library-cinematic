@@ -9,6 +9,11 @@ import net.minestom.server.MinecraftServer
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.entity.GameMode
 import net.minestom.server.entity.Player
+import net.minestom.server.entity.PlayerHand
+import net.minestom.server.event.player.PlayerPacketEvent
+import net.minestom.server.item.ItemStack
+import net.minestom.server.item.Material
+import net.minestom.server.network.packet.client.play.ClientUseItemPacket
 import net.minestom.server.network.packet.server.SendablePacket
 import net.minestom.server.network.packet.server.common.PostEffectsPacket
 import net.minestom.server.network.packet.server.play.*
@@ -108,5 +113,71 @@ class PresentationTest {
             ),
             packets.filterIsInstance<PostEffectsPacket>().map { it.postEffects() },
         )
+    }
+
+    @Test
+    fun routeDisplaysStayUntilSelectionOrExit() {
+        val draft =
+            CameraDraft(
+                listOf(0.0, 4.0, 8.0).map { x ->
+                    CameraNode(Point(Vec3(x, 0.0, 0.0), Vec3(x, 0.0, 6.0)))
+                }
+            )
+        val overlay = RouteOverlay()
+        packets.clear()
+        overlay.draw(viewer, draft, null)
+        fun spawned() = packets.filterIsInstance<SpawnEntityPacket>().map { it.entityId() }.toSet()
+        fun removed() =
+            packets.filterIsInstance<DestroyEntitiesPacket>().flatMap { it.entityIds() }.toSet()
+        val overview = spawned()
+        assertTrue(overview.size >= 8)
+        assertTrue(packets.none { it is ParticlePacket })
+        packets.clear()
+        overlay.draw(viewer, draft, null)
+        assertTrue(packets.isEmpty())
+        overlay.draw(viewer, draft, 1)
+        assertEquals(overview, removed())
+        val focus = spawned()
+        assertTrue(focus.size > overview.size)
+        packets.clear()
+        overlay.clear(viewer)
+        assertEquals(focus, removed())
+        packets.clear()
+        overlay.clear(viewer)
+        assertTrue(packets.isEmpty())
+    }
+
+    @Test
+    fun hotbarIsVirtualAndRestoresCurrentInventory() {
+        val session = EditorSession(DraftFiles(java.nio.file.Path.of("unused")))
+        val original = ItemStack.of(Material.DIAMOND)
+        viewer.inventory.setItemStack(0, original)
+        viewer.setHeldItemSlot(3)
+        val bar = EditorTools(viewer, session, { fail("unexpected preview") }, {})
+        packets.clear()
+        bar.refresh()
+        assertEquals(
+            (0..8).toList(),
+            packets.filterIsInstance<SetPlayerInventorySlotPacket>().map { it.slot() },
+        )
+        assertEquals(original, viewer.inventory.getItemStack(0))
+        viewer.setHeldItemSlot(0)
+        fun use(hand: PlayerHand, playing: Boolean = false) {
+            val event = PlayerPacketEvent(viewer, ClientUseItemPacket(hand, 1, 0f, 0f))
+            bar.packet(event, playing)
+            assertTrue(event.isCancelled)
+        }
+        use(PlayerHand.OFF)
+        use(PlayerHand.MAIN, true)
+        assertTrue(session.draft.nodes.isEmpty())
+        use(PlayerHand.MAIN)
+        assertEquals(1, session.draft.nodes.size)
+        val replacement = ItemStack.of(Material.EMERALD)
+        viewer.inventory.setItemStack(0, replacement)
+        packets.clear()
+        bar.close()
+        assertEquals(3, viewer.heldSlot.toInt())
+        assertEquals(replacement, viewer.inventory.getItemStack(0))
+        assertEquals(replacement, packets.filterIsInstance<WindowItemsPacket>().last().items()[36])
     }
 }

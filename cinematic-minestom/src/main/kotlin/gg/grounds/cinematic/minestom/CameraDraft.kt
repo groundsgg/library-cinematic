@@ -112,6 +112,8 @@ internal class DraftFiles(private val directory: Path) {
         return directory.resolve("$name.json")
     }
 
+    fun exists(name: String): Boolean = Files.exists(file(name), LinkOption.NOFOLLOW_LINKS)
+
     fun save(name: String, draft: CameraDraft) {
         val target = file(name)
         Files.createDirectories(directory)

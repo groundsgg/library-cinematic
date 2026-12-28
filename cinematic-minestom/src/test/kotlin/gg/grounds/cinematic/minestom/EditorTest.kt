@@ -24,13 +24,13 @@ class EditorTest {
         edit("ease 1 smooth")
         val expected = session.draft
         assertEquals(4.2, expected.flight!!.duration, 1e-6)
-        assertEquals(0.625, expected.flight!!.sample(0.5).position.x, 1e-4)
+        assertEquals(0.625, expected.flight.sample(0.5).position.x, 1e-4)
         edit("save bridge")
         edit("clear")
         edit("load bridge")
         assertEquals(expected.nodes, session.draft.nodes)
         for (i in 0..84) assertEquals(
-            expected.flight!!.sample(i / 20.0),
+            expected.flight.sample(i / 20.0),
             session.draft.flight!!.sample(i / 20.0),
         )
         edit("delete 2")
@@ -76,5 +76,36 @@ class EditorTest {
             )) {
             assertFailsWith<IllegalArgumentException> { CameraDraft.fromJson(bad) }
         }
+    }
+
+    @Test
+    fun changingTheTargetDoesNotMoveTheCamera() {
+        edit("add", 1.0)
+        edit("add", 5.0)
+        edit("select 1")
+        edit("target 1", 8.0)
+        val point = session.draft.nodes.first().point
+        assertEquals(Vec3(1.0, 0.0, 0.0), point.position)
+        assertEquals(Vec3(8.0, 0.0, 0.0), point.lookAt)
+        assertFailsWith<IllegalArgumentException> { edit("target 1", 1.0) }
+        edit("overview")
+        edit("undo")
+        assertEquals(Vec3(1.0, 0.0, 5.0), session.draft.nodes.first().point.lookAt)
+    }
+
+    @Test
+    fun propertiesAreOneUndoableEdit() {
+        edit("add")
+        edit("add", 4.0)
+        val before = session.draft
+        assertFailsWith<IllegalArgumentException> {
+            session.properties(0, 0.0, 2.0, Easing.SMOOTHSTEP)
+        }
+        assertSame(before, session.draft)
+        session.properties(0, 2.0, 1.5, Easing.SMOOTHSTEP)
+        assertEquals(3.5, session.draft.flight!!.duration)
+        assertEquals(Easing.SMOOTHSTEP, session.draft.nodes.first().outgoing.easing)
+        edit("undo")
+        assertSame(before, session.draft)
     }
 }

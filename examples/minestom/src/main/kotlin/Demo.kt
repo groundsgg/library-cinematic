@@ -12,17 +12,12 @@ import net.minestom.server.instance.block.Block
 import net.minestom.server.network.packet.server.play.*
 
 // Dedicated demo world only: the player's body stays on the spawn platform.
-private class Window(val player: Player, private var settleTicks: Int = 0) : DisplayCamera.Terrain {
+private class Window(val player: Player) : DisplayCamera.Terrain {
     val world = player.instance!!
     private var center: Pair<Int, Int>? = null
     private var sent = emptySet<Pair<Int, Int>>()
 
     override fun ready(position: Pos): Boolean {
-        // Allow already emitted editor dust to expire before attaching the camera.
-        if (settleTicks > 0) {
-            settleTicks--
-            return false
-        }
         val next = position.chunkX() to position.chunkZ()
         if (center == next) return true
         val radius = player.effectiveViewDistance()
@@ -123,10 +118,12 @@ fun main(args: Array<String>) {
             { active.containsKey(it) },
         ) { player, flight ->
             active.computeIfAbsent(player) {
-                Playback(flight, Vec.ZERO, DisplayCamera(player, Window(player, settleTicks = 35)))
+                Playback(flight, Vec.ZERO, DisplayCamera(player, Window(player)))
             }
         }
     MinecraftServer.getCommandManager().register(editor)
+    events.addListener(PlayerPacketEvent::class.java, editor::packet)
+    events.addListener(PlayerCustomClickEvent::class.java, editor::click)
     fun command(name: String, action: (Player) -> Unit) {
         val cmd = Command(name)
         cmd.setDefaultExecutor { sender, _ -> if (sender is Player) action(sender) }
@@ -168,6 +165,7 @@ fun main(args: Array<String>) {
     }
     events.addListener(PlayerSpawnEvent::class.java) { event ->
         event.player.isAllowFlying = true
+        if (args.isEmpty()) editor.enter(event.player)
         if (args.isEmpty())
             event.player.sendActionBar(
                 net.kyori.adventure.text.Component.text(
