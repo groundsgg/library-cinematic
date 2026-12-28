@@ -36,6 +36,7 @@ class CinematicFiles(private val directory: Path) {
     fun export(id: String, draft: CameraDraft) {
         val sequence = file("sequences", id)
         val path = file("paths", id)
+        draft.compile()
         val pathJson = requireNotNull(draft.path).toJson()
         val sequenceJson = draft.cinematic(id).toJson()
         require(pathJson.toByteArray().size <= 262144 && sequenceJson.toByteArray().size <= 262144)

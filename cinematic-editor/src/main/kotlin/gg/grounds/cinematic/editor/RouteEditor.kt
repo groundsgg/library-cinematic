@@ -3,7 +3,7 @@ package gg.grounds.cinematic.editor
 import gg.grounds.cinematic.core.*
 
 /**
- * Mutable single-viewer editing session with one reversible edit. Serialize calls on the host
+ * Mutable single-viewer editing session with bounded undo and redo. Serialize calls on the host
  * thread.
  */
 open class RouteEditor(private val files: DraftFiles) {
@@ -11,7 +11,31 @@ open class RouteEditor(private val files: DraftFiles) {
     var draft = CameraDraft()
         private set
 
-    private var previous: CameraDraft? = null
+    private data class Snapshot(val draft: CameraDraft, val index: Int?)
+
+    private val undo = ArrayDeque<Snapshot>()
+    private val redo = ArrayDeque<Snapshot>()
+    /** Hosts can display history actions only when available. */
+    val canUndo
+        get() = undo.isNotEmpty()
+
+    /** True after undo until the next divergent edit. */
+    val canRedo
+        get() = redo.isNotEmpty()
+
+    private fun history(from: ArrayDeque<Snapshot>, to: ArrayDeque<Snapshot>) {
+        require(from.isNotEmpty())
+        to.addLast(Snapshot(draft, selected))
+        val snapshot = from.removeLast()
+        draft = snapshot.draft
+        selected = snapshot.index
+        visible = true
+    }
+
+    /** Restore an independent copy. Loading another document always starts a fresh history. */
+    fun recover(snapshot: CameraDraft) {
+        replace(snapshot, null, true)
+    }
 
     /** Zero-based selected node or null for the route overview. */
     var selected: Int? = null
@@ -25,12 +49,10 @@ open class RouteEditor(private val files: DraftFiles) {
     var name: String? = null
         private set
 
-    private var previousName: String? = null
-
     /** Checks the draft store for a validated file stem. */
     fun exists(name: String): Boolean = files.exists(name)
 
-    private fun replace(next: CameraDraft, nextName: String? = name) {
+    private fun replace(next: CameraDraft, nextName: String? = name, reset: Boolean = false) {
         val route = next.flight?.polyline(0.025).orEmpty()
         require(
             route.size <= 8192 &&
@@ -40,12 +62,50 @@ open class RouteEditor(private val files: DraftFiles) {
         ) {
             "Shorten your route."
         }
-        previousName = name
+        if (reset) undo.clear()
+        else {
+            if (undo.size == 64) undo.removeFirst()
+            undo.addLast(Snapshot(draft, selected))
+        }
+        redo.clear()
         name = nextName
-        previous = draft
         draft = next
         selected = null
         visible = true
+    }
+
+    /** Replace the complete cast and camera targets as one reversible edit. */
+    fun setStage(stage: Stage) {
+        val focus = selected
+        replace(CameraDraft(draft.nodes, draft.pan, stage))
+        selected = focus
+    }
+
+    /**
+     * Rename a role and all camera and head references atomically, preserving clip and path timing.
+     */
+    fun renameActor(id: String, next: String) {
+        val stage = draft.stage
+        require(stage.actors.any { it.id == id })
+        if (id == next) return
+        fun rename(keys: List<FocusKey>) = keys.map {
+            if (it.target == id) it.copy(target = next) else it
+        }
+        setStage(
+            Stage(
+                stage.actors.map { a ->
+                    Actor(
+                        if (a.id == id) next else a.id,
+                        a.reference,
+                        a.points,
+                        a.source,
+                        a.clips,
+                        rename(a.gaze),
+                    )
+                },
+                rename(stage.focus),
+            )
+        )
     }
 
     /** Assign one fixed target to a zero-based inclusive range in a single undo step. */
@@ -84,7 +144,7 @@ open class RouteEditor(private val files: DraftFiles) {
     fun setPan(pan: Pan?) {
         if (pan?.keys == draft.pan?.keys && pan?.easing == draft.pan?.easing) return
         val focus = selected
-        replace(CameraDraft(draft.nodes, pan))
+        replace(CameraDraft(draft.nodes, pan, draft.stage))
         selected = focus
     }
 
@@ -211,15 +271,19 @@ open class RouteEditor(private val files: DraftFiles) {
             }
             "load" -> {
                 arity(1)
-                replace(files.load(args[1]), args[1])
+                replace(files.load(args[1]), args[1], true)
             }
             "undo" -> {
                 arity(0)
-                replace(requireNotNull(previous) { "You have no edit to undo." }, previousName)
+                history(undo, redo)
+            }
+            "redo" -> {
+                arity(0)
+                history(redo, undo)
             }
             "clear" -> {
                 arity(0)
-                replace(CameraDraft(), null)
+                replace(CameraDraft())
             }
             else -> {
                 when (op) {

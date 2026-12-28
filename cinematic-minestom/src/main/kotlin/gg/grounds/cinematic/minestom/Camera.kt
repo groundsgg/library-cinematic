@@ -1,6 +1,9 @@
 package gg.grounds.cinematic.minestom
 
 import gg.grounds.cinematic.core.*
+import gg.grounds.cinematic.editor.ActorProvider
+import gg.grounds.cinematic.editor.ActorSession
+import gg.grounds.cinematic.editor.AnchorLookup
 import gg.grounds.cinematic.editor.Arrival
 import gg.grounds.cinematic.editor.CompiledCinematic
 import gg.grounds.cinematic.editor.CueTrack
@@ -122,6 +125,19 @@ private constructor(
             track: CueTrack,
         ): Playback =
             Playback(plan, plan.duration, plan::sample, plan.timeline(), {}, anchor, view, track)
+    }
+
+    private var actors: ActorSession? = null
+
+    /**
+     * Bind a viewer-specific actor provider before the first tick. Playback owns the resulting
+     * session.
+     */
+    @JvmOverloads
+    public fun bindActors(provider: ActorProvider, player: AnchorLookup? = null): Playback {
+        check(source is CompiledCinematic && fresh && actors == null)
+        guarded { actors = ActorSession(source.stage, provider, player) }
+        return this
     }
 
     /** Per-viewer target in flight coordinates, before the anchor offset. */
@@ -273,6 +289,10 @@ private constructor(
     internal fun begin(now: Long, pos: Pos) {
         guarded {
             if (result != null || !attached()) return
+            actors?.render(
+                0.0,
+                Vec3(pos.x() - anchor.x(), pos.y() - anchor.y(), pos.z() - anchor.z()),
+            )
             view.show(pos)
             shown = true
             origin = now
@@ -297,7 +317,13 @@ private constructor(
     }
 
     private fun position(time: Double): Pos {
-        val pose = sample(time, aim)
+        if (source is CompiledCinematic)
+            check(source.stage.actors.isEmpty() || actors != null) {
+                "Bind an actor provider before playing a cast"
+            }
+        val pose =
+            if (source is CompiledCinematic) source.sample(time, aim, actors) else sample(time, aim)
+        if (shown) actors?.render(time.coerceIn(0.0, duration), pose.position)
         val p = pose.position
         val target = pose.lookAt
         return Pos(p.x + anchor.x(), p.y + anchor.y(), p.z + anchor.z())
@@ -309,7 +335,7 @@ private constructor(
         result = reason
         paused = false
         try {
-            view.close()
+            actors.use { view.close() }
         } catch (failure: Exception) {
             result = Result.FAILED
             throw failure

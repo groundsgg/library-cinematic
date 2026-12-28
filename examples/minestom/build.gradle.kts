@@ -102,3 +102,12 @@ tasks.assemble { dependsOn(cinematicPack) }
 tasks.named<JavaExec>("run") {
     systemProperty("cinematic.assets", rootProject.file("examples/cinematics").absolutePath)
 }
+
+distributions.main {
+    contents {
+        from(rootProject.file("examples/cinematics")) { into("cinematics") }
+        from(cinematicPack)
+        from(rootProject.file("LICENSE"))
+        from(rootProject.file("NOTICE"))
+    }
+}

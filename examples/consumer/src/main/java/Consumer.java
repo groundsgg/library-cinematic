@@ -36,11 +36,36 @@ public final class Consumer implements CameraView {
 
   public static void main(String[] args) {
     var files = new CinematicFiles(Path.of("../cinematics"));
-    for (String id : new String[] {"pan", "layers", "reprise", "storm"}) {
+    for (String id : new String[] {"pan", "layers", "reprise", "storm", "market"}) {
       CompiledCinematic plan = files.load(id);
       Pose end = plan.sample(plan.getDuration());
       var view = new Consumer();
       try (var playback = new Playback(plan, Vec.ZERO, view)) {
+        if (id.equals("market")) {
+          playback.bindActors(
+              actor ->
+                  new gg.grounds.cinematic.editor.ActorBinding() {
+                    public java.util.Map<String, Double> getClips() {
+                      return java.util.Map.of("wave", 2.0);
+                    }
+
+                    public gg.grounds.cinematic.core.Vec3 anchor(
+                        String name, gg.grounds.cinematic.editor.RootPose pose) {
+                      return null;
+                    }
+
+                    public boolean speaking(double seconds) {
+                      return false;
+                    }
+
+                    public void render(
+                        gg.grounds.cinematic.editor.RootPose root,
+                        gg.grounds.cinematic.editor.ClipPose clip,
+                        Pose head) {}
+
+                    public void close() {}
+                  });
+        }
         playback.start(0);
         playback.pause();
         playback.resume();

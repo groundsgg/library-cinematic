@@ -1,0 +1,357 @@
+package gg.grounds.cinematic.editor
+
+import gg.grounds.cinematic.core.*
+import java.util.Collections
+import kotlin.math.*
+
+/** How a host resolves an actor. Shared world control always requires explicit authorization. */
+enum class ActorSource {
+    /** Temporary instance created from a catalog model. */
+    MODEL,
+    /** Private copy of an existing character. */
+    TEMPLATE,
+    /** Exclusive control of a shared character. */
+    WORLD,
+}
+
+/** Automatic clip selection during a leg. */
+enum class Motion {
+    /** Regular movement. */
+    WALK,
+    /** Fast movement. */
+    RUN,
+    /** Crouched movement. */
+    SNEAK,
+    /** Airborne movement. */
+    FLY,
+    /** Model-specific clip. */
+    CUSTOM,
+}
+
+private val resource = Regex("[a-zA-Z0-9_][a-zA-Z0-9_.:/-]{0,127}")
+
+private fun coordinate(v: Vec3) = maxOf(abs(v.x), abs(v.y), abs(v.z)) <= 3e7
+
+internal fun distance(a: Vec3, b: Vec3) = hypot(hypot(a.x - b.x, a.z - b.z), a.y - b.y)
+
+private fun mix(a: Vec3, b: Vec3, t: Double) =
+    Vec3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)
+
+private fun <T> snapshot(items: List<T>): List<T> = Collections.unmodifiableList(items.toList())
+
+/**
+ * A route key in scene space. Movement settings apply to the outgoing leg.
+ *
+ * @property position Feet in blocks.
+ * @property yaw Body heading in degrees.
+ * @property hold Seconds before leaving this point.
+ * @property speed Blocks per second.
+ * @property motion Automatic movement style.
+ * @property cut Jump to the next point after holding.
+ * @property custom Model clip ID for custom motion.
+ */
+data class Waypoint
+@JvmOverloads
+constructor(
+    val position: Vec3,
+    val yaw: Double = 0.0,
+    val hold: Double = 0.0,
+    val speed: Double = 2.0,
+    val motion: Motion = Motion.WALK,
+    val cut: Boolean = false,
+    val custom: String? = null,
+) {
+    init {
+        require(coordinate(position) && yaw.isFinite() && hold in 0.0..600.0 && speed in 0.1..100.0)
+        require(
+            (motion == Motion.CUSTOM) == (custom != null) &&
+                (custom == null || resource.matches(custom))
+        )
+    }
+}
+
+/**
+ * Explicit clip window on the absolute sequence clock.
+ *
+ * @property start Inclusive start in seconds.
+ * @property duration Positive length in seconds.
+ * @property clip Model clip ID.
+ * @property loop Repeat until the window ends.
+ * @property speed Playback multiplier.
+ * @property blend Transition time in seconds for renderers supporting blending.
+ */
+data class ClipWindow
+@JvmOverloads
+constructor(
+    val start: Double,
+    val duration: Double,
+    val clip: String,
+    val loop: Boolean = false,
+    val speed: Double = 1.0,
+    val blend: Double = 0.0,
+) {
+    init {
+        require(
+            start in 0.0..86400.0 &&
+                duration in 0.001..86400.0 &&
+                speed in 0.01..100.0 &&
+                blend in 0.0..duration &&
+                resource.matches(clip)
+        )
+    }
+}
+
+/**
+ * A gaze change on the absolute clock. Targets are actor IDs or camera, player, fixed and recorded.
+ *
+ * @property start Start in seconds.
+ * @property target Role or reserved target.
+ * @property anchor Model anchor, normally head, body or feet.
+ * @property offset Scene-space offset, or absolute point for fixed.
+ * @property transition Seconds to blend from the preceding target.
+ * @property easing Angular interpolation curve.
+ */
+data class FocusKey
+@JvmOverloads
+constructor(
+    val start: Double,
+    val target: String,
+    val anchor: String = "head",
+    val offset: Vec3 = Vec3(0.0, 0.0, 0.0),
+    val transition: Double = 0.0,
+    val easing: Easing = Easing.SMOOTHSTEP,
+) {
+    init {
+        require(
+            start in 0.0..86400.0 &&
+                transition in 0.0..600.0 &&
+                assetId.matches(target) &&
+                resource.matches(anchor) &&
+                coordinate(offset)
+        )
+    }
+}
+
+/**
+ * Current root transform and automatic animation.
+ *
+ * @property position Feet.
+ * @property yaw Body heading in degrees.
+ * @property automatic Suggested motion or idle clip.
+ * @property since Sequence time at which this movement started.
+ */
+data class RootPose(val position: Vec3, val yaw: Double, val automatic: String, val since: Double)
+
+/**
+ * Resolved animation. Missing idle means a neutral pose.
+ *
+ * @property clip Model ID or null for rest.
+ * @property seconds Sample time within the clip, never wall time.
+ * @property blend Requested blend duration, zero for automatic movement.
+ */
+data class ClipPose(val clip: String?, val seconds: Double, val blend: Double)
+
+/**
+ * A named role and its reproducible movement and animation tracks.
+ *
+ * @property id Unique local name.
+ * @property reference Opaque host lookup key. Never interpret this as a file path.
+ * @property source Ownership policy.
+ * @param points Ordered route.
+ * @param clips Non-overlapping manual clip windows.
+ * @param gaze Timed head targets.
+ */
+class Actor
+@JvmOverloads
+constructor(
+    val id: String,
+    val reference: String,
+    points: List<Waypoint>,
+    val source: ActorSource = ActorSource.MODEL,
+    clips: List<ClipWindow> = emptyList(),
+    gaze: List<FocusKey> = emptyList(),
+) {
+    /** Immutable route. */
+    val points = snapshot(points)
+    /** Explicit animations. */
+    val clips = snapshot(clips)
+    /** Head tracking keys. */
+    val gaze = snapshot(gaze)
+    private val times = DoubleArray(points.size)
+    /** Time at which movement and the last hold finish. */
+    val end: Double
+
+    init {
+        require(assetId.matches(id) && id !in reserved && resource.matches(reference))
+        require(
+            points.size in 1..128 &&
+                clips.size <= 128 &&
+                clips.zipWithNext().all { (a, b) -> a.start + a.duration <= b.start }
+        )
+        for (i in 1 until points.size) {
+            val a = points[i - 1]
+            val length = distance(a.position, points[i].position)
+            require(a.cut || length > 1e-8)
+            times[i] = times[i - 1] + a.hold + if (a.cut) 0.0 else length / a.speed
+        }
+        end = times.last() + points.last().hold
+    }
+
+    /** Sample a route directly, including zero-time cuts. The incoming point owns the boundary. */
+    fun root(seconds: Double): RootPose {
+        require(seconds.isFinite())
+        val t = seconds.coerceAtLeast(0.0)
+        val i = times.indexOfLast { it <= t }
+        val a = points[i]
+        val start = times[i] + a.hold
+        if (i == points.lastIndex || t < start) return RootPose(a.position, a.yaw, "idle", times[i])
+        val b = points[i + 1]
+        val f = (t - start) / (times[i + 1] - start)
+        return RootPose(
+            mix(a.position, b.position, f),
+            a.yaw % 360 + Math.IEEEremainder(b.yaw % 360 - a.yaw % 360, 360.0) * f,
+            a.custom ?: a.motion.name.lowercase(),
+            start,
+        )
+    }
+
+    /**
+     * Resolve supported clips by duration in seconds. A completed one-shot yields to automatic
+     * motion.
+     */
+    @JvmOverloads
+    fun animation(
+        seconds: Double,
+        lengths: Map<String, Double>,
+        speaking: Boolean = false,
+    ): ClipPose {
+        val root = root(seconds)
+        val window = clips.lastOrNull { it.start <= seconds && seconds < it.start + it.duration }
+        fun length(id: String) = lengths[id]?.takeIf { it > 0 && it.isFinite() }
+        if (window != null)
+            length(window.clip)?.let { len ->
+                val time = (seconds - window.start) * window.speed
+                if (window.loop || time < len)
+                    return ClipPose(window.clip, time % len, window.blend)
+            }
+        val auto = if (speaking && root.automatic == "idle") "talk" else root.automatic
+        val clip = if (length(auto) != null) auto else "idle"
+        val len = length(clip) ?: return ClipPose(null, 0.0, 0.0)
+        return ClipPose(clip, (seconds - root.since).coerceAtLeast(0.0) % len, 0.0)
+    }
+}
+
+private val reserved = setOf("camera", "player", "fixed", "recorded")
+
+/** Resolves a moving subject or a custom model anchor in local scene space, null if absent. */
+fun interface AnchorLookup {
+    /** Resolve at the same instant as camera sampling. */
+    fun find(target: String, anchor: String, seconds: Double): Vec3?
+}
+
+/**
+ * Immutable bindings shared by an editable draft and its compiled sequence.
+ *
+ * @param actors Roles in authoring order.
+ * @param focus Camera targets in time order.
+ */
+class Stage
+@JvmOverloads
+constructor(actors: List<Actor> = emptyList(), focus: List<FocusKey> = emptyList()) {
+    /** All roles. */
+    val actors = snapshot(actors)
+    /** Camera tracking. */
+    val focus = snapshot(focus)
+    private val roles = this.actors.associateBy { it.id }
+    /** True when old camera-only encoding is sufficient. */
+    val empty
+        get() = actors.isEmpty() && focus.isEmpty()
+
+    init {
+        require(actors.size <= 32 && roles.size == actors.size)
+        val world = actors.filter { it.source == ActorSource.WORLD }.map { it.reference }
+        require(world.distinct().size == world.size) { "A world actor can only be controlled once" }
+        fun check(owner: String, keys: List<FocusKey>) {
+            require(
+                keys.size <= 128 &&
+                    keys.zipWithNext().all { (a, b) ->
+                        a.start < b.start && a.start + a.transition <= b.start
+                    }
+            )
+            require(
+                keys.all { it.target != owner && (it.target in reserved || it.target in roles) }
+            ) {
+                "Invalid gaze target for $owner"
+            }
+        }
+        check("camera", focus)
+        actors.forEach { check(it.id, it.gaze) }
+    }
+
+    /** Validate against the resolved sequence length before taking control. */
+    fun validate(duration: Double) {
+        require(duration.isFinite() && duration >= 0)
+        fun fits(keys: List<FocusKey>) = keys.all { it.start + it.transition <= duration + 1e-8 }
+        require(
+            fits(focus) &&
+                actors.all { a ->
+                    a.end <= duration + 1e-8 &&
+                        fits(a.gaze) &&
+                        a.clips.all { it.start + it.duration <= duration + 1e-8 }
+                }
+        ) {
+            "Actor track exceeds sequence duration"
+        }
+    }
+
+    /** Resolve gaze from a recorded pose. Supply camera and player positions through [lookup]. */
+    @JvmOverloads
+    fun look(owner: String, seconds: Double, base: Pose, lookup: AnchorLookup? = null): Pose {
+        require(seconds.isFinite())
+        val keys = if (owner == "camera") focus else roles.getValue(owner).gaze
+        val i = keys.indexOfLast { it.start <= seconds }
+        if (i < 0) return base
+        fun aim(k: FocusKey?): Vec3 {
+            if (k == null || k.target == "recorded") return base.lookAt
+            val at =
+                when (k.target) {
+                    "fixed" -> Vec3(0.0, 0.0, 0.0)
+                    else ->
+                        lookup?.find(k.target, k.anchor, seconds)
+                            ?: roles[k.target]?.root(seconds)?.position?.let {
+                                val height =
+                                    when (k.anchor) {
+                                        "head" -> 1.62
+                                        "body" -> 0.9
+                                        "feet" -> 0.0
+                                        else -> return base.lookAt
+                                    }
+                                Vec3(it.x, it.y + height, it.z)
+                            }
+                            ?: return base.lookAt
+                }
+            val result = Vec3(at.x + k.offset.x, at.y + k.offset.y, at.z + k.offset.z)
+            return if (distance(base.position, result) > 1e-8) result else base.lookAt
+        }
+        val key = keys[i]
+        val target = aim(key)
+        if (seconds >= key.start + key.transition) return Pose(base.position, target)
+        // Blend angles instead of world positions so opposite targets never cross the eye.
+        fun angles(v: Vec3): Pair<Double, Double> {
+            val x = v.x - base.position.x
+            val z = v.z - base.position.z
+            return atan2(-x, z) to atan2(v.y - base.position.y, hypot(x, z))
+        }
+        val (a, b) = angles(aim(keys.getOrNull(i - 1)))
+        val (c, d) = angles(target)
+        val t = (seconds - key.start) / key.transition
+        val f = if (key.easing == Easing.CONSTANT) t else t * t * (3 - 2 * t)
+        val yaw = a + Math.IEEEremainder(c - a, 2 * PI) * f
+        val pitch = b + (d - b) * f
+        val p = base.position
+        return Pose(
+            p,
+            Vec3(p.x - sin(yaw) * cos(pitch), p.y + sin(pitch), p.z + cos(yaw) * cos(pitch)),
+        )
+    }
+}

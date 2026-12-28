@@ -1,0 +1,70 @@
+{
+  "type": "camera-path",
+  "version": 1,
+  "points": [
+    {
+      "position": [
+        27,
+        71,
+        45
+      ],
+      "lookAt": [
+        36.5,
+        66.6,
+        30
+      ],
+      "holdSeconds": 0,
+      "speed": 2.7,
+      "easing": "SMOOTHSTEP",
+      "cut": false
+    },
+    {
+      "position": [
+        34,
+        68,
+        42
+      ],
+      "lookAt": [
+        36.5,
+        66.6,
+        31.5
+      ],
+      "holdSeconds": 0,
+      "speed": 1.35,
+      "easing": "SMOOTHSTEP",
+      "cut": false
+    },
+    {
+      "position": [
+        39,
+        67,
+        40
+      ],
+      "lookAt": [
+        36.5,
+        66.6,
+        33
+      ],
+      "holdSeconds": 0,
+      "speed": 1.15,
+      "easing": "SMOOTHSTEP",
+      "cut": false
+    },
+    {
+      "position": [
+        36.5,
+        66.8,
+        37.7
+      ],
+      "lookAt": [
+        36.5,
+        66.6,
+        34.5
+      ],
+      "holdSeconds": 1.6,
+      "speed": 1,
+      "easing": "SMOOTHSTEP",
+      "cut": false
+    }
+  ]
+}
