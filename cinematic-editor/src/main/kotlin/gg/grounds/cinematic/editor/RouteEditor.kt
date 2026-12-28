@@ -53,15 +53,32 @@ open class RouteEditor(private val files: DraftFiles) {
         selected = focus
     }
 
-    fun properties(index: Int, speed: Double, hold: Double, easing: Easing) {
+    fun timeline(index: Int, cue: Cue, cut: Boolean) {
+        val nodes = draft.nodes.toMutableList()
+        val node = requireNotNull(nodes.getOrNull(index))
+        val next = node.copy(cue = cue, outgoing = node.outgoing.copy(cut = cut))
+        if (next != node) {
+            nodes[index] = next
+            replace(CameraDraft(nodes))
+        }
+        selected = index
+    }
+
+    @JvmOverloads
+    fun properties(index: Int, speed: Double, hold: Double, easing: Easing, cut: Boolean? = null) {
         val nodes = draft.nodes.toMutableList()
         val node = requireNotNull(nodes.getOrNull(index))
         nodes[index] =
             node.copy(
                 point = node.point.copy(holdSeconds = hold),
-                outgoing = node.outgoing.copy(speed = speed, easing = easing),
+                outgoing =
+                    node.outgoing.copy(
+                        speed = speed,
+                        easing = easing,
+                        cut = cut ?: node.outgoing.cut,
+                    ),
             )
-        replace(CameraDraft(nodes))
+        if (nodes != draft.nodes) replace(CameraDraft(nodes))
         selected = index
     }
 

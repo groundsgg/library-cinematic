@@ -155,4 +155,22 @@ Minestom applies static keys first, then bloom, vignette, letterbox and fade. Th
 
 The `cinematic-editor` module exposes `CameraDraft`, `RouteEditor`, `DraftFiles` and `routeGeometry` in `gg.grounds.cinematic.editor`. It depends on the core and Gson. It has no Minecraft server or Grounds service dependencies. Java callers should import the editor package and recompile. The Minestom package retains Kotlin aliases for `CameraDraft` and `CameraNode`.
 
-Use `CameraDraft.fromJson(json)` to read version 1 documents. The resulting `flight` can be sampled directly when the route has at least two points. Call `routeGeometry(draft, selected)` with a zero-based point index or `null` for the overview. Each beam describes two absolute endpoints, width and tint. Labels carry a role, point number and timing. Hosts handle language, visibility, permissions and entity lifetime.
+Use `CameraDraft.fromJson(json)` to read version 1 and 2 documents. The resulting `flight` can be sampled directly when the route has at least two points. Call `routeGeometry(draft, selected)` with a zero-based point index or `null` for the overview. Each beam describes two absolute endpoints, width and tint. Labels carry a role, point number and timing. Hosts handle language, visibility, permissions and entity lifetime.
+
+### Point timeline
+
+A `CameraNode` stores its cue and outgoing leg. Routes without events or hard cuts keep the version 1 schema. Version 2 adds a `timeline` object to each point with non-default settings. Points may omit the entire object. When present it has these fields.
+
+```json
+{
+  "caption": "Look up",
+  "sound": "WIND",
+  "grade": "WARM",
+  "transition": "BARS_IN",
+  "cut": false
+}
+```
+
+Captions accept up to 64 characters without control characters. Sounds are `NONE`, `CLICK`, `WIND`, `PORTAL` or `SPLASH`. Grades are `KEEP`, `CLEAR`, `WARM`, `NOIR`, `VIGNETTE` or `BLOOM`. Transitions are `NONE`, `FADE_IN`, `FADE_OUT`, `BARS_IN` or `BARS_OUT`. A cut holds the pose until the next arrival. Use `Flight.segments` to draw paths with gaps at cuts.
+
+Create a new `Timeline(draft)` per playback and call `advance(elapsedSeconds)` with the camera clock. Each arrival, including point zero, emits its zero-based index and cue once. The host renders the effects and handles cleanup. The Paper editor supports these cues. The Minestom demo retains its separate effect showcase.

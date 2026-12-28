@@ -84,7 +84,7 @@ internal data class Cubic(val a: Vec3, val b: Vec3, val c: Vec3, val d: Vec3) {
 
 // Convert nonuniform Catmull-Rom tangents to Bezier controls once per leg.
 // One-sided endpoint tangents are equivalent to reflected phantom points.
-internal fun path(points: List<Point>, i: Int, curve: Curve): Cubic {
+internal fun path(points: List<Point>, i: Int, curve: Curve, legs: List<Leg>): Cubic {
     val a = points[i].position
     val d = points[i + 1].position
     val h = sqrt(a.distance(d))
@@ -98,8 +98,16 @@ internal fun path(points: List<Point>, i: Int, curve: Curve): Cubic {
     }
     return Cubic(
         a,
-        control(a, d, points.getOrNull(i - 1)?.position),
-        control(d, a, points.getOrNull(i + 2)?.position),
+        control(
+            a,
+            d,
+            if (legs.getOrNull(i - 1)?.cut == true) null else points.getOrNull(i - 1)?.position,
+        ),
+        control(
+            d,
+            a,
+            if (legs.getOrNull(i + 1)?.cut == true) null else points.getOrNull(i + 2)?.position,
+        ),
         d,
     )
 }

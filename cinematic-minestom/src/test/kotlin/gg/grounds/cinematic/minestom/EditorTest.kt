@@ -1,6 +1,11 @@
 package gg.grounds.cinematic.minestom
 
 import gg.grounds.cinematic.core.*
+import gg.grounds.cinematic.editor.Cue
+import gg.grounds.cinematic.editor.CueSound
+import gg.grounds.cinematic.editor.Grade
+import gg.grounds.cinematic.editor.Timeline
+import gg.grounds.cinematic.editor.Transition
 import java.nio.file.Path
 import kotlin.test.*
 import org.junit.jupiter.api.io.TempDir
@@ -38,6 +43,38 @@ class EditorTest {
         session.aim(1..2, target)
         edit("undo")
         assertEquals(before.nodes, session.draft.nodes)
+    }
+
+    @Test
+    fun timelineFollowsEditsAndCutsWithoutSkippingCues() {
+        for (i in 0..3) edit("add", i * 5.0)
+        val cue = Cue("Hello", CueSound.WIND, Grade.NOIR, Transition.BARS_IN)
+        session.timeline(1, cue, true)
+        edit("speed 1 10")
+        edit("hold 2 0.25")
+        edit("save test")
+        edit("load test")
+        assertEquals(cue, session.draft.nodes[1].cue)
+        val flight = requireNotNull(session.draft.flight)
+        assertEquals(listOf(0.0, 0.5, 1.75, 2.75), flight.arrivals)
+        assertEquals(5.0, flight.sample(1.749).position.x)
+        assertEquals(10.0, flight.sample(1.75).position.x)
+        flight.segments(0.025) { a, b -> assertTrue(b.x <= 5.0 || a.x >= 10.0) }
+        val fired = mutableListOf<Int>()
+        val timeline = Timeline(session.draft)
+        for (t in listOf(0.0, 0.0, 2.1, 3.0, 3.0)) timeline.advance(t) { i, _ -> fired.add(i) }
+        assertEquals(listOf(0, 1, 2, 3), fired)
+        edit("insert 1", -5.0)
+        assertEquals(cue, session.draft.nodes[2].cue)
+        session.timeline(2, Cue(), false)
+        edit("undo")
+        assertEquals(cue, session.draft.nodes[2].cue)
+        session.properties(2, 5.0, 0.1, Easing.SMOOTHSTEP, false)
+        assertFalse(session.draft.nodes[2].outgoing.cut)
+        assertEquals(cue, session.draft.nodes[2].cue)
+        edit("undo")
+        assertTrue(session.draft.nodes[2].outgoing.cut)
+        assertFailsWith<IllegalArgumentException> { Cue("x".repeat(65)) }
     }
 
     @Test

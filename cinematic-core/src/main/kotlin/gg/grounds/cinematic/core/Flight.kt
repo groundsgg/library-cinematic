@@ -7,6 +7,7 @@ constructor(
     public val speed: Double = 5.0,
     public val seconds: Double? = null,
     public val easing: Easing = Easing.CONSTANT,
+    public val cut: Boolean = false,
 ) {
     init {
         require(speed.isFinite() && speed > 0) { "Invalid speed" }
@@ -36,7 +37,7 @@ constructor(
         var budget = 500_000
         arcs =
             legs.indices.map { i ->
-                Arc(path(this.points, i, curve)) {
+                Arc(path(this.points, i, if (legs[i].cut) Curve.LINEAR else curve, this.legs)) {
                     require(--budget >= 0) { "Path exceeds arc sample budget" }
                 }
             }
@@ -73,7 +74,7 @@ constructor(
         val i = if (index >= 0) index else (index.inv() - 1).coerceAtLeast(0)
         val p = points[i]
         val departure = arrivals[i] + p.holdSeconds
-        if (i == legs.size || seconds <= departure) return Pose(p.position, p.lookAt)
+        if (i == legs.size || legs[i].cut || seconds <= departure) return Pose(p.position, p.lookAt)
         val u = (seconds - departure) / (arrivals[i + 1] - departure)
         val t =
             when (legs[i].easing) {
@@ -81,6 +82,20 @@ constructor(
                 Easing.SMOOTHSTEP -> (u * u * (3 - 2 * u)).coerceIn(0.0, 1.0)
             }
         return Pose(arcs[i].sample(t), p.lookAt.mix(points[i + 1].lookAt, t))
+    }
+
+    /** Renderable edges only. Hard cuts are gaps in the route. */
+    public fun segments(maxDeviation: Double, emit: (Vec3, Vec3) -> Unit) {
+        var count = 0
+        for ((i, arc) in arcs.withIndex()) {
+            if (legs[i].cut) continue
+            var last = points[i].position
+            arc.cubic.flatten(maxDeviation) { _, p ->
+                require(++count < 100_000)
+                emit(last, p)
+                last = p
+            }
+        }
     }
 
     /** Adaptive polyline in blocks. Shared endpoints occur once. */

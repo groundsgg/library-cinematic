@@ -5,7 +5,13 @@ import gg.grounds.cinematic.core.*
 import java.nio.file.*
 
 /** A node owns the timing of the leg leaving it. */
-public data class CameraNode(public val point: Point, public val outgoing: Leg = Leg()) {
+public data class CameraNode
+@JvmOverloads
+constructor(
+    public val point: Point,
+    public val outgoing: Leg = Leg(),
+    public val cue: Cue = Cue(),
+) {
     init {
         require(outgoing.speed in 0.1..100.0 && outgoing.seconds == null) {
             "Choose a speed from 0.1 to 100."
@@ -41,7 +47,7 @@ public class CameraDraft(nodes: List<CameraNode> = emptyList()) {
                 add(v.z)
             }
         val data = JsonObject()
-        data.addProperty("version", 1)
+        data.addProperty("version", if (nodes.any { it.cue != Cue() || it.outgoing.cut }) 2 else 1)
         data.add(
             "points",
             JsonArray().apply {
@@ -52,6 +58,17 @@ public class CameraDraft(nodes: List<CameraNode> = emptyList()) {
                         addProperty("holdSeconds", node.point.holdSeconds)
                         addProperty("speed", node.outgoing.speed)
                         addProperty("easing", node.outgoing.easing.name)
+                        if (node.cue != Cue() || node.outgoing.cut)
+                            add(
+                                "timeline",
+                                JsonObject().apply {
+                                    addProperty("caption", node.cue.caption)
+                                    addProperty("sound", node.cue.sound.name)
+                                    addProperty("grade", node.cue.grade.name)
+                                    addProperty("transition", node.cue.transition.name)
+                                    addProperty("cut", node.outgoing.cut)
+                                },
+                            )
                     }
                 )
             },
@@ -76,21 +93,49 @@ public class CameraDraft(nodes: List<CameraNode> = emptyList()) {
                         .setStrictness(Strictness.STRICT)
                         .create()
                         .fromJson(json, JsonObject::class.java)
-                require(data != null && number(data["version"]) == 1.0)
+                require(data != null)
+                val version = number(data["version"])
+                require(version == 1.0 || version == 2.0)
                 val points = data["points"]
                 require(points is JsonArray && points.size() <= 128)
+                require((version == 2.0) == points.any { it is JsonObject && it.has("timeline") })
                 return CameraDraft(
                     points.map { p ->
                         require(p is JsonObject)
                         val easing = p["easing"]
                         require(easing is JsonPrimitive && easing.isString)
+                        val event = p["timeline"]?.asJsonObject
+                        fun string(key: String): String {
+                            val value = requireNotNull(event)[key]
+                            require(value is JsonPrimitive && value.isString)
+                            return value.asString
+                        }
+                        val cut =
+                            if (event == null) false
+                            else {
+                                val value = event["cut"]
+                                require(value is JsonPrimitive && value.isBoolean)
+                                value.asBoolean
+                            }
                         CameraNode(
                             Point(
                                 vector(p["position"]),
                                 vector(p["lookAt"]),
                                 number(p["holdSeconds"]),
                             ),
-                            Leg(number(p["speed"]), easing = Easing.valueOf(easing.asString)),
+                            Leg(
+                                number(p["speed"]),
+                                easing = Easing.valueOf(easing.asString),
+                                cut = cut,
+                            ),
+                            if (event == null) Cue()
+                            else
+                                Cue(
+                                    string("caption"),
+                                    CueSound.valueOf(string("sound")),
+                                    Grade.valueOf(string("grade")),
+                                    Transition.valueOf(string("transition")),
+                                ),
                         )
                     }
                 )

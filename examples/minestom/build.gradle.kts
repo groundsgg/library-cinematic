@@ -19,11 +19,37 @@ application { mainClass.set("DemoKt") }
 val generatedEffects = layout.buildDirectory.dir("generated/levels")
 val generateEffects by tasks.registering {
     val template = rootProject.layout.projectDirectory.file("examples/effect-template.json")
+    val clock =
+        rootProject.layout.projectDirectory.file(
+            "examples/cinematic-pack/assets/cinematic/post_effect/showcase.json"
+        )
+    inputs.file(clock)
     inputs.file(template)
     outputs.dir(generatedEffects)
     doLast {
         val folder = generatedEffects.get().dir("assets/cinematic/post_effect").asFile
         folder.mkdirs()
+        for (name in listOf("fade_in", "fade_out", "bars_in", "bars_out")) {
+            val limits = if (name == "fade_in" || name == "bars_out") "1, 0" else "0, 1"
+            val bars = if (name.startsWith("bars")) 1 else 0
+            val pass =
+                """
+                "fragment_shader": "cinematic:post/transition",
+                "uniforms": { "Transition": [
+                    { "name": "Limits", "type": "vec2", "value": [$limits] },
+                    { "name": "Bars", "type": "float", "value": $bars }
+                ] }
+            """
+                    .trimIndent()
+            val source =
+                clock.asFile
+                    .readText()
+                    .replace(
+                        "\"fragment_shader\": \"cinematic:post/showcase\"",
+                        pass,
+                    )
+            folder.resolve("$name.json").writeText(source)
+        }
         val source = template.asFile.readText()
         for (name in listOf("fade", "letterbox", "vignette", "bloom")) for (level in 1..20) {
             folder

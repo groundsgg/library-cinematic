@@ -117,14 +117,11 @@ fun routeGeometry(draft: CameraDraft, selected: Int?): List<RoutePart> = buildLi
             )
         }
     }
-    val vertices = flight?.polyline(0.025).orEmpty()
     var distance = 0.0
     var next = if (selected == null) 2.0 else 1.0
-    for ((a, b) in vertices.zipWithNext()) {
-        val start = a
-        val finish = b
+    flight?.segments(0.025) { start, finish ->
         val length = start.distance(finish)
-        if (length < 1e-7) continue
+        if (length < 1e-7) return@segments
         val parts = ceil(length / 4).toInt()
         for (i in 0 until parts) beam(
             start.lerp(finish, i.toDouble() / parts),
