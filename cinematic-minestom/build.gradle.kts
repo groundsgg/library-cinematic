@@ -11,8 +11,7 @@ kotlin {
 }
 
 dependencies {
-    api(project(":cinematic-core"))
-    implementation("com.google.code.gson:gson:2.15.0")
+    api(project(":cinematic-editor"))
     compileOnly("net.minestom:minestom:2026.12.17a-26.4.1")
     testImplementation("net.minestom:minestom:2026.12.17a-26.4.1")
     testImplementation(kotlin("test-junit5"))

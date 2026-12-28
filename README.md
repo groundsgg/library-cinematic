@@ -150,3 +150,9 @@ val camera = DisplayCamera(player, terrain, timeline = timeline)
 Each channel uses strictly increasing times in seconds and strengths from 0 to 1. It starts at zero before its first key and holds its last value. The default interpolation is smoothstep. Choose `Easing.CONSTANT` for a linear ramp. Runtime playback samples the camera and effects at the same elapsed time. Skip releases the presentation immediately.
 
 Minestom applies static keys first, then bloom, vignette, letterbox and fade. The runtime adapter uses 20 nonzero levels per channel and sends changed combinations only. Maximum letterboxing covers 12.5% at each edge. Bloom uses a local 25-tap highlight filter. Test shader cost and visible stepping on your target devices.
+
+## Sharing routes between platforms
+
+The `cinematic-editor` module exposes `CameraDraft`, `RouteEditor`, `DraftFiles` and `routeGeometry` in `gg.grounds.cinematic.editor`. It depends on the core and Gson. It has no Minecraft server or Grounds service dependencies. Java callers should import the editor package and recompile. The Minestom package retains Kotlin aliases for `CameraDraft` and `CameraNode`.
+
+Use `CameraDraft.fromJson(json)` to read version 1 documents. The resulting `flight` can be sampled directly when the route has at least two points. Call `routeGeometry(draft, selected)` with a zero-based point index or `null` for the overview. Each beam describes two absolute endpoints, width and tint. Labels carry a role, point number and timing. Hosts handle language, visibility, permissions and entity lifetime.

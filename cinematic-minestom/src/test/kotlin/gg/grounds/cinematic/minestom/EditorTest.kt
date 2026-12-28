@@ -23,14 +23,15 @@ class EditorTest {
         edit("speed 1 2")
         edit("ease 1 smooth")
         val expected = session.draft
-        assertEquals(4.2, expected.flight!!.duration, 1e-6)
-        assertEquals(0.625, expected.flight.sample(0.5).position.x, 1e-4)
+        val expectedFlight = requireNotNull(expected.flight)
+        assertEquals(4.2, expectedFlight.duration, 1e-6)
+        assertEquals(0.625, expectedFlight.sample(0.5).position.x, 1e-4)
         edit("save bridge")
         edit("clear")
         edit("load bridge")
         assertEquals(expected.nodes, session.draft.nodes)
         for (i in 0..84) assertEquals(
-            expected.flight.sample(i / 20.0),
+            expectedFlight.sample(i / 20.0),
             session.draft.flight!!.sample(i / 20.0),
         )
         edit("delete 2")
