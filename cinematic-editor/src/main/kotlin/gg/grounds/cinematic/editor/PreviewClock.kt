@@ -15,6 +15,51 @@ class PreviewClock(plan: CompiledCinematic) {
     var paused = false
         private set
 
+    private val duration = plan.duration
+    /** Rate changes re-anchor on the next tick without moving the playhead. */
+    var speed = 1.0
+        set(value) {
+            require(value in 0.1..4.0)
+            field = value
+            offset = seconds
+            anchor = null
+        }
+
+    /** Increments when a tick wraps, even if it skips a whole loop. Seek visual state on change. */
+    var wraps = 0L
+        private set
+
+    /** Active loop bounds. The endpoint wraps to the start. */
+    var range: ClosedFloatingPointRange<Double>? = null
+        private set
+
+    /** Restrict playback to [start] inclusive through [end] exclusive. */
+    fun loop(start: Double, end: Double) {
+        require(start >= 0 && end <= duration && end - start >= 0.001)
+        range = start..end
+        if (seconds < start || seconds >= end) {
+            seconds = start
+            offset = start
+            anchor = null
+        }
+    }
+
+    /** Continue from the current frame without wrapping. */
+    fun clearLoop() {
+        range = null
+    }
+
+    /** Inspect an absolute frame. Seeking outside the loop cancels the loop. */
+    fun seek(time: Double) {
+        require(time in 0.0..duration)
+        range?.let { if (time < it.start || time >= it.endInclusive) clearLoop() }
+        seconds = time
+        pause()
+    }
+
+    /** Step in server frames, clamped to the camera timeline. */
+    fun step(frames: Int) = seek((seconds + frames / 20.0).coerceIn(0.0, duration))
+
     private var anchor: Long? = null
     private var offset = 0.0
 
@@ -29,7 +74,15 @@ class PreviewClock(plan: CompiledCinematic) {
     fun tick(now: Long): Double {
         if (!paused) {
             val start = anchor ?: now.also { anchor = it }
-            seconds = offset + (now - start) / 1e9
+            seconds = offset + (now - start) / 1e9 * speed
+            range?.let {
+                if (seconds >= it.endInclusive) {
+                    seconds = it.start + (seconds - it.start) % (it.endInclusive - it.start)
+                    wraps++
+                    offset = seconds
+                    anchor = now
+                }
+            }
         }
         return seconds
     }
@@ -50,8 +103,7 @@ class PreviewClock(plan: CompiledCinematic) {
     /** Seek to a zero-based visible point and stay paused for inspection. */
     fun jump(index: Int) {
         require(index in stops.indices)
-        seconds = stops[index]
-        pause()
+        seek(stops[index])
     }
 
     /** Pause at the start of this leg, or one stop earlier if already on a stop. */

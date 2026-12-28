@@ -105,7 +105,21 @@ private fun MutableList<RoutePart>.focus(point: Vec, target: Vec) {
  * Builds path beams and labels. Pass a zero-based [selected] index for a target and timing details
  * or null for an overview.
  */
-fun routeGeometry(draft: CameraDraft, selected: Int?): List<RoutePart> = buildList {
+fun routeGeometry(draft: CameraDraft, selected: Int?): List<RoutePart> =
+    routeGeometry(draft, selected, true, true)
+
+/** Keep the selected sightline independent of camera path visibility. */
+fun routeGeometry(
+    draft: CameraDraft,
+    selected: Int?,
+    path: Boolean,
+    gaze: Boolean,
+): List<RoutePart> = buildList {
+    if (!path) {
+        if (gaze && selected != null)
+            draft.nodes.getOrNull(selected)?.point?.let { focus(it.position, it.lookAt) }
+        return@buildList
+    }
     val flight = draft.flight
 
     for ((i, node) in draft.nodes.withIndex()) {
@@ -128,7 +142,7 @@ fun routeGeometry(draft: CameraDraft, selected: Int?): List<RoutePart> = buildLi
                 if (i == 0) 0.0
                 else arrival - flight!!.arrivals[i - 1] - draft.nodes[i - 1].point.holdSeconds
             add(Label(p, Kind.SELECTED, i + 1, arrival, travel))
-            focus(p, node.point.lookAt)
+            if (gaze) focus(p, node.point.lookAt)
         } else if (selected == null) {
             add(
                 Label(
@@ -172,5 +186,21 @@ fun routeGeometry(draft: CameraDraft, selected: Int?): List<RoutePart> = buildLi
             next += if (selected == null) 7.0 else 1.5
         }
         distance += length
+    }
+}
+
+/** Eight edges of a perspective camera guide. The vertical fallback avoids a zero cross product. */
+fun frustum(eye: Vec, target: Vec): List<Beam> {
+    require(eye.distance(target) > 1e-8)
+    val forward = target.sub(eye).normalize()
+    val right = forward.cross(if (abs(forward.y) > .999) Vec(0.0, 0.0, 1.0) else up).normalize()
+    val vertical = right.cross(forward)
+    val center = eye.add(forward.mul(1.4))
+    val corners =
+        listOf(-1 to -1, 1 to -1, 1 to 1, -1 to 1).map { (x, y) ->
+            center.add(right.mul(x * .8)).add(vertical.mul(y * .45))
+        }
+    return corners.flatMapIndexed { i, p ->
+        listOf(Beam(eye, p, .035, gold), Beam(p, corners[(i + 1) % 4], .035, gold))
     }
 }
