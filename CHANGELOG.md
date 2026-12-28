@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/groundsgg/library-cinematic/compare/v0.1.0...v0.3.0) (2026-12-28)
+
+
+### Features
+
+* add scene actors and cinematic studio editing ([#21](https://github.com/groundsgg/library-cinematic/issues/21)) ([6ee14b2](https://github.com/groundsgg/library-cinematic/commit/6ee14b26ec51cb11cd304525977c80705a5040ed))
+
 ## 0.1.0 (2026-12-28)
 
 
