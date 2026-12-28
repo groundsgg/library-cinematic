@@ -65,11 +65,33 @@ internal object AssetJson {
     fun sequence(sequence: Cinematic) =
         document(
             "cinematic",
-            1,
+            if (sequence.shots.any { it.pan != null }) 2 else 1,
             "shots",
             sequence.shots.map { shot ->
                 JsonObject().apply {
                     addProperty("path", shot.path)
+                    shot.pan?.let { pan ->
+                        add(
+                            "pan",
+                            JsonObject().apply {
+                                addProperty("easing", pan.easing.name)
+                                add(
+                                    "keys",
+                                    JsonArray().apply {
+                                        pan.keys.forEach { key ->
+                                            add(
+                                                JsonObject().apply {
+                                                    addProperty("seconds", key.seconds)
+                                                    addProperty("yaw", key.yaw)
+                                                    addProperty("pitch", key.pitch)
+                                                }
+                                            )
+                                        }
+                                    },
+                                )
+                            },
+                        )
+                    }
                     add(
                         "cues",
                         JsonArray().apply {
@@ -129,7 +151,11 @@ internal object AssetJson {
         try {
             val root = requireNotNull(json.fromJson(source, JsonObject::class.java))
             if (type == null) require(!root.has("type"))
-            else require(root.string("type") == type && root["version"].number() == 1.0)
+            else {
+                require(root.string("type") == type)
+                val version = root["version"].number()
+                require(version == 1.0 || (type == "cinematic" && version == 2.0))
+            }
             return parse(root)
         } catch (e: RuntimeException) {
             throw IllegalArgumentException("Invalid ${type?:"camera draft"} document", e)
@@ -169,7 +195,21 @@ internal object AssetJson {
                         require(n in 1.0..128.0 && n == n.toInt().toDouble())
                         require(cues.put(n.toInt() - 1, event.cue()) == null)
                     }
-                    Shot(shot.string("path"), cues)
+                    val pan =
+                        shot["pan"]?.asJsonObject?.let { p ->
+                            require(root["version"].number() == 2.0)
+                            Pan(
+                                p.items("keys").map { key ->
+                                    PanKey(
+                                        key["seconds"].number(),
+                                        key["yaw"].number(),
+                                        key["pitch"].number(),
+                                    )
+                                },
+                                Easing.valueOf(p.string("easing")),
+                            )
+                        }
+                    Shot(shot.string("path"), cues, pan)
                 }
             )
         }

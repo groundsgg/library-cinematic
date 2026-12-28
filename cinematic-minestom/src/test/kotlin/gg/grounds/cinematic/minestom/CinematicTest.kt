@@ -85,4 +85,28 @@ class CinematicTest {
             }
         }
     }
+
+    @Test
+    fun panIsLocalToEachShotAndLiveFocusIsPerViewer() {
+        val pan = Pan(listOf(PanKey(0.0, 0.0, 0.0), PanKey(1.0, 90.0, 0.0)))
+        val shot = Shot("a", pan = pan)
+        val json = Cinematic(listOf(shot, shot)).toJson()
+        val plan = Cinematic.fromJson(json).compile { path }
+        assertEquals(plan.sample(0.25), plan.sample(1.25))
+        assertEquals(plan.sample(1.25), plan.sample(1.25) { _, _ -> null })
+        assertEquals(1.25, plan.sample(1.25) { t, _ -> Vec3(t, 0.0, 0.0) }.lookAt.x)
+        val view = PlaybackTest.View()
+        val playback = Playback(plan, Vec.ZERO, view)
+        playback.aim = Aim { _, _ -> Vec3(1.0, 65.0, 0.0) }
+        playback.tick(0)
+        assertEquals(-90f, view.frames.first().yaw(), 0.001f)
+        assertEquals(1.0, plan.sample(0.0).lookAt.z, 1e-8)
+        playback.close()
+        assertFailsWith<IllegalArgumentException> {
+            Cinematic.fromJson(json.replace("\"version\": 2", "\"version\": 1"))
+        }
+        assertFailsWith<IllegalArgumentException> {
+            Cinematic(listOf(Shot("a", pan = Pan(listOf(PanKey(2.0, 1.0, 1.0)))))).compile { path }
+        }
+    }
 }

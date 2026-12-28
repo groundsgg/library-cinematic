@@ -1,0 +1,22 @@
+{
+  "type": "camera-path",
+  "version": 1,
+  "points": [
+    {
+      "position": [1, 70, 1],
+      "lookAt": [9, 68, 9],
+      "holdSeconds": 2,
+      "speed": 2,
+      "easing": "SMOOTHSTEP",
+      "cut": false
+    },
+    {
+      "position": [1, 70, 9],
+      "lookAt": [9, 68, 9],
+      "holdSeconds": 1,
+      "speed": 2,
+      "easing": "CONSTANT",
+      "cut": false
+    }
+  ]
+}

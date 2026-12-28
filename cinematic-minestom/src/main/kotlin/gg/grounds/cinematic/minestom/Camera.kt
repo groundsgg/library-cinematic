@@ -36,7 +36,7 @@ public interface CameraView : AutoCloseable {
 public class Playback
 private constructor(
     private val duration: Double,
-    private val sample: (Double) -> Pose,
+    private val sample: (Double, Aim?) -> Pose,
     private val timeline: Timeline?,
     private val onArrival: (Arrival) -> Unit,
     private val anchor: Vec,
@@ -88,6 +88,9 @@ private constructor(
         ): Playback = Playback(plan.duration, plan::sample, null, {}, anchor, view, track)
     }
 
+    /** Per-viewer target in flight coordinates, before the anchor offset. */
+    public var aim: Aim? = null
+
     private var requested: Long? = null
     private var started: Long? = null
     public var result: Result? = null
@@ -128,7 +131,7 @@ private constructor(
     }
 
     private fun position(time: Double): Pos {
-        val pose = sample(time)
+        val pose = sample(time, aim)
         val p = pose.position
         val target = pose.lookAt
         return Pos(p.x + anchor.x(), p.y + anchor.y(), p.z + anchor.z())

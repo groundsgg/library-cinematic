@@ -68,20 +68,25 @@ constructor(
     }
 
     /** Clamps elapsed time to the clip, including the final hold. */
-    public fun sample(seconds: Double): Pose {
+    public fun sample(seconds: Double): Pose = sample(seconds, null)
+
+    /**
+     * The optional aim runs during holds too. A missing or coincident target falls back to the
+     * path.
+     */
+    public fun sample(seconds: Double, aim: Aim?): Pose {
         require(seconds.isFinite()) { "Invalid sample time" }
         val index = arrivals.binarySearch(seconds)
         val i = if (index >= 0) index else (index.inv() - 1).coerceAtLeast(0)
         val p = points[i]
         val departure = arrivals[i] + p.holdSeconds
-        if (i == legs.size || legs[i].cut || seconds <= departure) return Pose(p.position, p.lookAt)
-        val u = (seconds - departure) / (arrivals[i + 1] - departure)
         val t =
-            when (legs[i].easing) {
-                Easing.CONSTANT -> u
-                Easing.SMOOTHSTEP -> (u * u * (3 - 2 * u)).coerceIn(0.0, 1.0)
-            }
-        return Pose(arcs[i].sample(t), p.lookAt.mix(points[i + 1].lookAt, t))
+            if (i == legs.size || legs[i].cut || seconds <= departure) 0.0
+            else legs[i].easing.progress((seconds - departure) / (arrivals[i + 1] - departure))
+        val position = if (t == 0.0) p.position else arcs[i].sample(t)
+        val target = aim?.target(seconds.coerceIn(0.0, duration), position)
+        if (target != null && position.distance(target) > 1e-9) return Pose(position, target)
+        return Pose(position, if (t == 0.0) p.lookAt else p.lookAt.mix(points[i + 1].lookAt, t))
     }
 
     /** Renderable edges only. Hard cuts are gaps in the route. */

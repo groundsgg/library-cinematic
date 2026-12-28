@@ -1,0 +1,18 @@
+{
+  "type": "cinematic",
+  "version": 2,
+  "shots": [
+    {
+      "path": "terrace",
+      "pan": {
+        "easing": "SMOOTHSTEP",
+        "keys": [
+          { "seconds": 0, "yaw": 15, "pitch": 10 },
+          { "seconds": 2, "yaw": -45, "pitch": 0 },
+          { "seconds": 7, "yaw": -100, "pitch": 15 }
+        ]
+      },
+      "cues": []
+    }
+  ]
+}

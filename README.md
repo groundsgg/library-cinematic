@@ -1,6 +1,6 @@
 # Grounds Cinematic
 
-The C0.0 prototype samples a camera flight on JVM 25. The Kotlin core exposes a Java API and has no Minecraft runtime dependency.
+An MIT-licensed camera library for JVM 25. Use the Kotlin core from Java or Kotlin without a Minecraft server or Grounds services. The editor and Minestom adapter are optional.
 
 Run `./gradlew test`, `./gradlew spotlessApply` and `./gradlew build` from the repository root.
 
@@ -29,6 +29,23 @@ All times use seconds. Positions and targets share one coordinate system in bloc
 - Each leg uses blocks per second or an explicit duration. A requested total scales flexible durations proportionally after reserving holds and fixed durations. Arrival times precede holds. Smoothstep eases each selected leg independently, stopping at its boundaries.
 - The target interpolates between adjacent targets using eased travel progress. Sampling clamps to the clip. Invalid parameters or a sampled camera coinciding with its target throw `IllegalArgumentException`. Hosts must release camera ownership on failure.
 - Preview vertices approximate geometry. Obtain time markers by sampling at integer seconds. Several seconds can occupy one position during a hold.
+
+## Panning and tracking
+
+Use a pan to turn independently of travel speed. The camera can rotate during a hold. A live target can instead follow a moving subject, such as a vehicle.
+
+```kotlin
+val pan = Pan(listOf(PanKey(0.0, 170.0, 0.0), PanKey(3.0, -170.0, 12.0)))
+val turning = flight.sample(1.5, pan)
+val moving = Aim { seconds, _ -> Vec3(seconds, 2.0, 4.0) }
+val tracking = flight.sample(1.5, moving)
+```
+
+Yaw and pitch use degrees. Zero faces +Z, positive yaw turns toward −X and positive pitch looks down. Adjacent keys take the shortest yaw turn, so use intermediate keys for longer rotations. A pan holds its first and last orientations outside the key range. Smoothstep eases into and out of each key. Use `Easing.CONSTANT` for uniform angular speed.
+
+For Minestom, set `playback.aim = moving` for one viewer. Supply target positions relative to the playback anchor. Return `null` if the subject disappears. The camera then uses the shot's pan or the path's original look target. Live tracking uses elapsed time across the whole sequence. Each recorded pan starts on its own shot clock.
+
+Try `/sequence pan` in the Minestom demo. The [example shot](examples/cinematics/sequences/pan.json) turns for two seconds at rest, then the [path](examples/cinematics/paths/terrace.json) accelerates and brakes smoothly. Sequences with pans use version 2. Each pan accepts 1–128 strictly increasing key times from zero through the shot duration. Sequences without pans still export as version 1. Live targets are supplied by the host at runtime.
 
 ## Shared adapter checks
 

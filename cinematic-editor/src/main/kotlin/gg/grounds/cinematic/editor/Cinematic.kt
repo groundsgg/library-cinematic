@@ -33,11 +33,14 @@ class CameraPath(points: List<PathPoint>) {
 }
 
 /** A path can occur multiple times with different cues. Point indices are zero-based. */
-class Shot(val path: String, cues: Map<Int, Cue> = emptyMap()) {
+class Shot
+@JvmOverloads
+constructor(val path: String, cues: Map<Int, Cue> = emptyMap(), val pan: Pan? = null) {
     val cues: Map<Int, Cue> = Collections.unmodifiableMap(cues.toSortedMap())
 
     init {
         require(assetId.matches(path))
+        require(pan == null || pan.keys.size <= 128)
         require(cues.keys.all { it in 0..127 })
     }
 }
@@ -53,6 +56,9 @@ class Cinematic(shots: List<Shot>) {
         val paths = mutableMapOf<String, CameraPath>()
         val clips = shots.map { shot ->
             val path = paths.getOrPut(shot.path) { resolve(shot.path) }
+            require(shot.pan == null || shot.pan.keys.last().seconds <= path.flight.duration) {
+                "Pan exceeds path duration"
+            }
             require(shot.cues.keys.all { it in path.points.indices }) {
                 "Cue outside path ${shot.path}"
             }
@@ -82,6 +88,7 @@ data class Arrival(
  */
 class CompiledCinematic
 internal constructor(shots: List<Shot>, private val paths: List<CameraPath>) {
+    private val pans = shots.map { it.pan }
     private val starts = DoubleArray(paths.size)
     val duration: Double
     internal val arrivals: List<Arrival>
@@ -103,11 +110,22 @@ internal constructor(shots: List<Shot>, private val paths: List<CameraPath>) {
         duration = offset
     }
 
-    fun sample(seconds: Double): Pose {
+    fun sample(seconds: Double): Pose = sample(seconds, null)
+
+    fun sample(seconds: Double, aim: Aim?): Pose {
         require(seconds.isFinite())
         val found = starts.binarySearch(seconds)
         val index = if (found >= 0) found else (found.inv() - 1).coerceAtLeast(0)
-        return paths[index].flight.sample(seconds - starts[index])
+        val pan = pans[index]
+        val focus =
+            if (aim == null) pan
+            else
+                Aim { local, position ->
+                    aim.target(seconds.coerceIn(0.0, duration), position)?.takeUnless {
+                        it == position
+                    } ?: pan?.target(local, position)
+                }
+        return paths[index].flight.sample(seconds - starts[index], focus)
     }
 
     fun timeline() = Timeline(this)

@@ -43,11 +43,7 @@ constructor(
         if (next == keys.size) return a.intensity
         val b = keys[next]
         val u = (seconds - a.seconds) / (b.seconds - a.seconds)
-        val t =
-            when (easing) {
-                Easing.CONSTANT -> u
-                Easing.SMOOTHSTEP -> u * u * (3 - 2 * u)
-            }
+        val t = easing.progress(u)
         return (a.intensity + (b.intensity - a.intensity) * t).coerceIn(0.0, 1.0)
     }
 }

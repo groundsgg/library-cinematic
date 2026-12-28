@@ -25,7 +25,13 @@ public enum class Curve {
 
 public enum class Easing {
     CONSTANT,
-    SMOOTHSTEP,
+    SMOOTHSTEP;
+
+    internal fun progress(u: Double): Double =
+        when (this) {
+            CONSTANT -> u
+            SMOOTHSTEP -> (u * u * (3 - 2 * u)).coerceIn(0.0, 1.0)
+        }
 }
 
 public data class Point
