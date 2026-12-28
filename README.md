@@ -64,3 +64,29 @@ Run `./gradlew :examples:minestom:run` with JDK 25. Connect a Java Edition 26.4.
 The optional `cinematic-minestom` module targets Minestom `2026.12.17a-26.4.1`. The host supplies Minestom, schedules `Playback.tick(System.nanoTime())` on player ticks and owns input routing. Serialize operations per connection. Call `skip()` on explicit skip and `close()` before transfer, disconnect, replacement or shutdown. Give a session exclusive camera ownership. An interrupted session must never resume on another connection.
 
 Implement `DisplayCamera.Terrain` for your world. Preparation may wait up to five seconds. During playback a missing window fails the flight. The demo preloads a narrow corridor and sends a moving window of terrain packets to one viewer. It assumes a static test world. It does not migrate entity tracking or confirm client rendering. Production hosts must integrate their own chunk and visibility policies.
+
+### Clean view and optional post effects
+
+The default presentation sends a spectator view only to the camera viewer. The player's actual server game mode stays unchanged. On Java Edition 26.4.1 this hides the hand, normal crosshair, hotbar, health and hunger during the test flight. Exit restores the current server mode and ability flags. Use `Presentation(cleanView = false)` if your host handles the view itself.
+
+The host must retain control of movement and interactions during a flight. Spectator controls, crosshairs over interactable targets, chat, local tutorial prompts, debug overlays and other plugins' UI can still appear. Pause your own overlays for the duration of the camera session. This is not a client-wide F1 toggle.
+
+Build the optional pack with `./gradlew :examples:minestom:cinematicPack`. Put `examples/minestom/build/packs/cinematic-pack-26.4.1.zip` in the client's resource pack folder and activate it before using the demo commands.
+
+| Command     | Effect                                   |
+| ----------- | ---------------------------------------- |
+| `/vignette` | Gradually darkens the edges of the image |
+| `/noir`     | High-contrast grayscale                  |
+| `/warm`     | Warm color grade                         |
+
+The regular flights work without this pack. The demo trusts manual pack selection. In an integration, confirm that the matching assets loaded before requesting custom effects. Pass an ordered list of effect keys to combine passes. The host owns coordination with other users of the post-effect channel and supplies the currently desired effects on exit.
+
+```kotlin
+val presentation = Presentation(
+    effects = listOf(Key.key("cinematic:warm"), Key.key("cinematic:vignette")),
+    underlyingEffects = { currentHostEffects() },
+)
+val camera = DisplayCamera(player, terrain, presentation)
+```
+
+With no effect keys the adapter leaves the post-effect channel untouched.

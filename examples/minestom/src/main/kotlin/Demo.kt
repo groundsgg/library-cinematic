@@ -87,13 +87,22 @@ fun main(args: Array<String>) {
         val offset = (spawnSlot.getAndIncrement() % 4) * 2.0
         it.player.respawnPoint = Pos(0.5 + offset, 65.0, 6.5 - offset, -45f, 0f)
     }
-    fun start(player: Player, long: Boolean) {
+    fun start(player: Player, long: Boolean, effect: String? = null) {
         if (player.instance !== world || !player.isOnline) return
         active.computeIfAbsent(player) {
             Playback(
                 if (long) DemoRoutes.longFlight() else DemoRoutes.corner(),
                 if (long) Vec.ZERO else Vec(0.0, 71.5, 0.0),
-                DisplayCamera(player, Window(player)),
+                DisplayCamera(
+                    player,
+                    Window(player),
+                    Presentation(
+                        effects =
+                            listOfNotNull(
+                                effect?.let { net.kyori.adventure.key.Key.key("cinematic", it) }
+                            )
+                    ),
+                ),
             )
         }
     }
@@ -103,6 +112,7 @@ fun main(args: Array<String>) {
         MinecraftServer.getCommandManager().register(cmd)
     }
     command("shortflight") { start(it, false) }
+    for (effect in listOf("vignette", "noir", "warm")) command(effect) { start(it, false, effect) }
     command("longflight") { start(it, true) }
     command("skip") { active.remove(it)?.skip() }
     events.addListener(PlayerInputEvent::class.java) {
@@ -126,7 +136,8 @@ fun main(args: Array<String>) {
         }
     }
     events.addListener(PlayerSpawnEvent::class.java) { event ->
-        event.player.sendMessage("Use /shortflight or /longflight. Press Shift to skip.")
+        if (args.isEmpty())
+            event.player.sendMessage("Use /shortflight or /longflight. Press Shift to skip.")
         if (args.singleOrNull() in listOf("short", "long")) {
             event.player
                 .scheduler()

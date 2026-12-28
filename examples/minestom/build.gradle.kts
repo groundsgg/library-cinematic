@@ -15,3 +15,15 @@ dependencies {
 }
 
 application { mainClass.set("DemoKt") }
+
+val cinematicPack by
+    tasks.registering(Zip::class) {
+        archiveFileName.set("cinematic-pack-26.4.1.zip")
+        destinationDirectory.set(layout.buildDirectory.dir("packs"))
+        from(rootProject.file("examples/cinematic-pack"))
+        from(rootProject.file("LICENSE"))
+        isPreserveFileTimestamps = false
+        isReproducibleFileOrder = true
+    }
+
+tasks.assemble { dependsOn(cinematicPack) }

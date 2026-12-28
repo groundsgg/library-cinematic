@@ -80,9 +80,12 @@ public class Playback(
 }
 
 /** Private packet-only camera. The host must close it before handing off camera ownership. */
-public class DisplayCamera(
+public class DisplayCamera
+@JvmOverloads
+constructor(
     private val player: Player,
     private val terrain: Terrain,
+    private val presentation: Presentation = Presentation(),
 ) : CameraView {
     public interface Terrain : AutoCloseable {
         public fun ready(position: Pos): Boolean
@@ -95,6 +98,7 @@ public class DisplayCamera(
 
     override fun show(position: Pos) {
         visible = true
+        presentation.enter(player)
         player.sendPacket(
             SpawnEntityPacket(
                 id,
@@ -134,10 +138,16 @@ public class DisplayCamera(
 
     override fun close() {
         try {
-            if (visible && player.isOnline) {
+            if (visible) {
                 visible = false
-                player.stopSpectating()
-                player.sendPacket(DestroyEntitiesPacket(id))
+                try {
+                    if (player.isOnline) {
+                        player.stopSpectating()
+                        player.sendPacket(DestroyEntitiesPacket(id))
+                    }
+                } finally {
+                    presentation.leave(player)
+                }
             }
         } finally {
             terrain.close()
