@@ -12,4 +12,4 @@ Use JDK 25 and the Gradle wrapper. Keep the core independent of server APIs and 
 
 Open a pull request with a Conventional Commit title and describe how you tested it. For visual changes, include the client version, pack state and reproduction steps.
 
-Release Please prepares version changes on main. Maintainers review the release PR before publication. See the [maintainer guide](https://github.com/groundsgg/docs/blob/5622bf5bc3c82d97dbd4c70d631e4cb3c0f19340/reference/libraries/cinematic/contributing.mdx) for package verification.
+Release Please prepares version changes on main. Maintainers review the release PR before publication. See the [maintainer guide](https://github.com/groundsgg/docs/blob/9548cefe2f15cc18aabc7d43344cc7a443883a21/reference/libraries/cinematic/contributing.mdx) for package verification.
