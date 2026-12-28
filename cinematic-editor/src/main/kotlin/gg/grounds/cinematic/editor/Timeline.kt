@@ -66,6 +66,7 @@ constructor(
  * @property grade Color or overlay preset.
  * @property transition Animated overlay change.
  * @property effects Animation settings and optional persistent layer changes.
+ * @property scene Optional viewer environment, shake and plugin marker.
  */
 data class Cue
 @JvmOverloads
@@ -75,6 +76,7 @@ constructor(
     val grade: Grade = Grade.KEEP,
     val transition: Transition = Transition.NONE,
     val effects: CueEffects = CueEffects(),
+    val scene: SceneCue? = null,
 ) {
     init {
         require(caption.length <= 64 && caption.none { it.isISOControl() })

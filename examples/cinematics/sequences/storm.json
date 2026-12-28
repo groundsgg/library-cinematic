@@ -1,0 +1,27 @@
+{
+  "type": "cinematic",
+  "version": 4,
+  "shots": [
+    {
+      "path": "terrace",
+      "cues": [
+        {
+          "point": 1,
+          "caption": "Dusk",
+          "sound": "NONE",
+          "grade": "KEEP",
+          "transition": "NONE",
+          "scene": { "timeOfDay": 11500, "weather": "CLEAR", "event": "demo:dusk" }
+        },
+        {
+          "point": 2,
+          "caption": "Storm",
+          "sound": "WIND",
+          "grade": "KEEP",
+          "transition": "NONE",
+          "scene": { "timeOfDay": 18000, "weather": "THUNDER", "shake": 2.5, "shakeSeconds": 1, "event": "demo:storm" }
+        }
+      ]
+    }
+  ]
+}

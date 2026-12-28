@@ -129,9 +129,16 @@ class CompiledCinematic
 internal constructor(shots: List<Shot>, private val paths: List<CameraPath>) {
     private val pans = shots.map { it.pan }
     private val starts = DoubleArray(paths.size)
-    /** Total camera time in seconds, excluding additional caption and effect lifetimes. */
+    /** Camera time in seconds including the last shake, excluding caption and overlay tails. */
     val duration: Double
     internal val arrivals: List<Arrival>
+    private val scene: SceneTrack
+    /** True when at least one sky or time key is present. */
+    val hasEnvironment: Boolean
+        get() = scene.hasEnvironment
+
+    /** Sample the viewer environment at sequence time in seconds without firing markers. */
+    fun environment(seconds: Double): Environment = scene.environment(seconds)
 
     init {
         var offset = 0.0
@@ -147,7 +154,8 @@ internal constructor(shots: List<Shot>, private val paths: List<CameraPath>) {
                 offset = end
             }
         }
-        duration = offset
+        scene = SceneTrack(arrivals)
+        duration = maxOf(offset, scene.shakeEnd)
     }
 
     /** Samples the recorded shot and pan, clamping time to the available poses. */
@@ -172,7 +180,10 @@ internal constructor(shots: List<Shot>, private val paths: List<CameraPath>) {
                         it == position
                     } ?: pan?.target(local, position)
                 }
-        return paths[index].flight.sample(seconds - starts[index], focus)
+        return scene.shake(
+            paths[index].flight.sample(seconds - starts[index], focus),
+            seconds.coerceIn(0.0, duration),
+        )
     }
 
     /** Creates an independent event cursor. Use one per viewer and playback. */

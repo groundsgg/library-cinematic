@@ -45,6 +45,20 @@ internal object AssetJson {
             addProperty("sound", cue.sound.name)
             addProperty("grade", cue.grade.name)
             addProperty("transition", cue.transition.name)
+            cue.scene?.let { scene ->
+                add(
+                    "scene",
+                    JsonObject().apply {
+                        scene.timeOfDay?.let { addProperty("timeOfDay", it) }
+                        scene.weather?.let { addProperty("weather", it.name) }
+                        scene.shake?.let {
+                            addProperty("shake", it)
+                            addProperty("shakeSeconds", scene.shakeSeconds)
+                        }
+                        scene.event?.let { addProperty("event", it) }
+                    },
+                )
+            }
             val fx = cue.effects
             if (fx != CueEffects())
                 add(
@@ -98,7 +112,8 @@ internal object AssetJson {
             }
         return document(
             null,
-            if (draft.nodes.any { it.cue.effects != CueEffects() }) 4
+            if (draft.nodes.any { it.cue.scene != null }) 5
+            else if (draft.nodes.any { it.cue.effects != CueEffects() }) 4
             else if (draft.pan != null) 3 else if (points.any { it.has("timeline") }) 2 else 1,
             "points",
             points,
@@ -117,7 +132,10 @@ internal object AssetJson {
     fun sequence(sequence: Cinematic) =
         document(
             "cinematic",
-            if (sequence.shots.any { shot -> shot.cues.values.any { it.effects != CueEffects() } })
+            if (sequence.shots.any { shot -> shot.cues.values.any { it.scene != null } }) 4
+            else if (
+                sequence.shots.any { shot -> shot.cues.values.any { it.effects != CueEffects() } }
+            )
                 3
             else if (sequence.shots.any { it.pan != null }) 2 else 1,
             "shots",
@@ -192,6 +210,15 @@ internal object AssetJson {
                     it.integer("bloom"),
                 )
             } ?: CueEffects(),
+            get("scene")?.asJsonObject?.let {
+                SceneCue(
+                    it.integer("timeOfDay"),
+                    if (it.has("weather")) Sky.valueOf(it.string("weather")) else null,
+                    it.get("shake")?.number(),
+                    it.get("shakeSeconds")?.number() ?: 1.0,
+                    if (it.has("event")) it.string("event") else null,
+                )
+            },
         )
 
     private fun <T> read(source: String, type: String?, parse: (JsonObject) -> T): T {
@@ -202,7 +229,9 @@ internal object AssetJson {
                 require(root.string("type") == type)
                 val version = root["version"].number()
                 require(
-                    version == 1.0 || (type == "cinematic" && (version == 2.0 || version == 3.0))
+                    version == 1.0 ||
+                        (type == "cinematic" &&
+                            (version == 2.0 || version == 3.0 || version == 4.0))
                 )
             }
             return parse(root)
@@ -217,7 +246,9 @@ internal object AssetJson {
             val pan = root["pan"]?.asJsonObject?.readPan()
             require(
                 root["version"].number() ==
-                    if (points.any { it["timeline"]?.asJsonObject?.has("effects") == true }) 4.0
+                    if (points.any { it["timeline"]?.asJsonObject?.has("scene") == true }) 5.0
+                    else if (points.any { it["timeline"]?.asJsonObject?.has("effects") == true })
+                        4.0
                     else if (pan != null) 3.0
                     else if (points.any { it.has("timeline") }) 2.0 else 1.0
             )
@@ -247,7 +278,8 @@ internal object AssetJson {
                 root.items("shots").map { shot ->
                     val cues = mutableMapOf<Int, Cue>()
                     for (event in shot.items("cues")) {
-                        require(!event.has("effects") || root["version"].number() == 3.0)
+                        require(!event.has("scene") || root["version"].number() >= 4.0)
+                        require(!event.has("effects") || root["version"].number() >= 3.0)
                         val n = event["point"].number()
                         require(n in 1.0..128.0 && n == n.toInt().toDouble())
                         require(cues.put(n.toInt() - 1, event.cue()) == null)

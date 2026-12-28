@@ -36,7 +36,7 @@ public final class Consumer implements CameraView {
 
   public static void main(String[] args) {
     var files = new CinematicFiles(Path.of("../cinematics"));
-    for (String id : new String[] {"pan", "layers", "reprise"}) {
+    for (String id : new String[] {"pan", "layers", "reprise", "storm"}) {
       CompiledCinematic plan = files.load(id);
       Pose end = plan.sample(plan.getDuration());
       var view = new Consumer();

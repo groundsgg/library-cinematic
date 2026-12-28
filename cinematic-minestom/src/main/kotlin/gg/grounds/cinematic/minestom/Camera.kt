@@ -4,6 +4,7 @@ import gg.grounds.cinematic.core.*
 import gg.grounds.cinematic.editor.Arrival
 import gg.grounds.cinematic.editor.CompiledCinematic
 import gg.grounds.cinematic.editor.CueTrack
+import gg.grounds.cinematic.editor.Environment
 import gg.grounds.cinematic.editor.Timeline
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -52,9 +53,16 @@ public interface BoundCameraView : CameraView {
     public fun attached(): Boolean
 }
 
+/** Optional viewer-local time and weather output. Restore owned overrides on close. */
+public interface SceneView : CameraView {
+    /** Apply active tracks to the viewer only. May be repeated while paused. */
+    public fun environment(state: Environment)
+}
+
 /** Single-use playback, driven from the player's tick. Supply monotonic nanoseconds. */
 public class Playback
 private constructor(
+    internal val source: Any,
     private val duration: Double,
     private val sample: (Double, Aim?) -> Pose,
     private val timeline: Timeline?,
@@ -68,7 +76,7 @@ private constructor(
         flight: Flight,
         anchor: Vec,
         view: CameraView,
-    ) : this(flight.duration, flight::sample, null, {}, anchor, view)
+    ) : this(flight, flight.duration, flight::sample, null, {}, anchor, view)
 
     /**
      * Play a compiled sequence relative to [anchor]. [onArrival] runs on the tick thread for each
@@ -81,6 +89,7 @@ private constructor(
         view: CameraView,
         onArrival: (Arrival) -> Unit = {},
     ) : this(
+        cinematic,
         cinematic.duration,
         cinematic::sample,
         cinematic.timeline(),
@@ -111,11 +120,32 @@ private constructor(
             anchor: Vec,
             view: CameraView,
             track: CueTrack,
-        ): Playback = Playback(plan.duration, plan::sample, null, {}, anchor, view, track)
+        ): Playback =
+            Playback(plan, plan.duration, plan::sample, plan.timeline(), {}, anchor, view, track)
     }
 
     /** Per-viewer target in flight coordinates, before the anchor offset. */
     public var aim: Aim? = null
+
+    /**
+     * Optional host callback for namespaced markers. Invoked once per arrival on this viewer's
+     * tick.
+     */
+    public var onEvent: ((String, Arrival) -> Unit)? = null
+
+    private fun dispatch(arrival: Arrival) {
+        if (result != null) return
+        onArrival(arrival)
+        if (result == null) arrival.cue.scene?.event?.let { onEvent?.invoke(it, arrival) }
+    }
+
+    private fun environment() {
+        if (view is SceneView && source is CompiledCinematic && source.hasEnvironment)
+            view.environment(source.environment(seconds))
+    }
+
+    internal val fresh: Boolean
+        get() = requested == null && result == null
 
     private var requested: Long? = null
     private var shown = false
@@ -181,56 +211,81 @@ private constructor(
      */
     public fun tick(now: Long) {
         if (result != null) return
+        if (!shown) {
+            val pos = prepareFrame(now) ?: return
+            begin(now, pos)
+            return
+        }
         guarded {
-            if (view is BoundCameraView && !view.attached()) {
-                stop()
+            if (!attached()) return
+            if (paused) {
+                environment()
                 return
             }
-            if (!shown) {
-                val first = requested ?: now.also { requested = it }
-                if (now - first >= 5_000_000_000L) {
-                    finish(Result.FAILED)
-                    return
-                }
-                val pos = position(0.0)
-                if (!view.prepare(pos)) return
-                view.show(pos)
-                shown = true
+            val last = previous
+            previous = now
+            if (last == null) {
                 origin = now
-                previous = now
-                cues?.advance(0.0, paused || speed != 1.0)
-                timeline?.advanceTo(0.0, onArrival)
-            } else {
-                if (paused) return
-                val last = previous
-                previous = now
-                if (last == null) {
-                    origin = now
-                    offset = seconds
-                    return
-                }
-                // Sample from a fixed origin until the rate changes. Adding fractional tick
-                // lengths repeatedly can put the clock just short of an exact cue boundary.
-                require(now - last >= 0) { "Playback clock moved backwards" }
-                val elapsed = offset + ((now - origin) / 1e9) * speed
-                require(elapsed.isFinite())
-                seconds = elapsed
-                var cut = cues?.advance(elapsed, speed != 1.0) ?: false
-                timeline?.advanceTo(elapsed) {
-                    cut = cut || it.cut
-                    if (result == null) onArrival(it)
-                }
-                if (result != null) return
-                if (cut) view.cut(position(elapsed)) else view.move(position(elapsed))
-                view.advance(elapsed.coerceIn(0.0, duration))
-                if (cues?.finished(elapsed) ?: (elapsed >= duration)) finish(Result.COMPLETED)
+                offset = seconds
+                return
             }
+            // Sample from a fixed origin until the rate changes. Adding fractional tick
+            // lengths repeatedly can put the clock just short of an exact cue boundary.
+            require(now - last >= 0) { "Playback clock moved backwards" }
+            val elapsed = offset + ((now - origin) / 1e9) * speed
+            require(elapsed.isFinite())
+            seconds = elapsed
+            var cut = cues?.advance(elapsed, speed != 1.0) ?: false
+            timeline?.advanceTo(elapsed) {
+                cut = cut || it.cut
+                dispatch(it)
+            }
+            if (result != null) return
+            if (cut) view.cut(position(elapsed)) else view.move(position(elapsed))
+            environment()
+            view.advance(elapsed.coerceIn(0.0, duration))
+            if (cues?.finished(elapsed) ?: (elapsed >= duration)) finish(Result.COMPLETED)
         }
     }
 
-    private inline fun guarded(action: () -> Unit) {
+    internal fun checkAttachment() {
+        guarded { attached() }
+    }
+
+    private fun attached(): Boolean {
+        if (view !is BoundCameraView || view.attached()) return true
+        stop()
+        return false
+    }
+
+    // Group playback separates terrain readiness from camera attachment so the fastest viewer
+    // cannot consume the first cue while another viewer is still waiting for chunks.
+    internal fun prepareFrame(now: Long): Pos? = guarded {
+        if (result != null || !attached()) return@guarded null
+        val first = requested ?: now.also { requested = it }
+        if (now - first >= 5_000_000_000L) {
+            finish(Result.FAILED)
+            return@guarded null
+        }
+        position(0.0).takeIf { view.prepare(it) }
+    }
+
+    internal fun begin(now: Long, pos: Pos) {
+        guarded {
+            if (result != null || !attached()) return
+            view.show(pos)
+            shown = true
+            origin = now
+            previous = now
+            environment()
+            cues?.advance(0.0, paused || speed != 1.0)
+            timeline?.advanceTo(0.0, ::dispatch)
+        }
+    }
+
+    private inline fun <T> guarded(action: () -> T): T {
         try {
-            action()
+            return action()
         } catch (e: Exception) {
             try {
                 finish(Result.FAILED)
