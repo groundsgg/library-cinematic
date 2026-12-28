@@ -81,8 +81,11 @@ fun main(args: Array<String>) {
                 )
         }
     }
-    world.viewDistance(7)
-    for (x in -8..40) for (z in -8..8) world.loadChunk(x, z).join()
+    val radius = 7
+    world.viewDistance(radius)
+    // Minestom adds one chunk to effectiveViewDistance. The market starts in chunk Z=2.
+    val window = radius + 1
+    for (x in -window..40) for (z in -window..(2 + window)) world.loadChunk(x, z).join()
     buildMarket(world)
     val active = ConcurrentHashMap<Player, Playback>()
     val events = MinecraftServer.getGlobalEventHandler()
