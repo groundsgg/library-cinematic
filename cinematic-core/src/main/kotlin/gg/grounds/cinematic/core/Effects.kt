@@ -20,9 +20,9 @@ public class EffectTrack
 constructor(
     public val effect: Effect,
     keys: List<EffectKey>,
-    private val easing: Easing = Easing.SMOOTHSTEP,
+    public val easing: Easing = Easing.SMOOTHSTEP,
 ) {
-    private val keys = keys.toList()
+    public val keys: List<EffectKey> = java.util.Collections.unmodifiableList(keys.toList())
 
     init {
         require(
@@ -58,6 +58,8 @@ public class EffectTimeline(vararg tracks: EffectTrack) {
     init {
         require(channels.size == tracks.size) { "Duplicate effect track" }
     }
+
+    public fun track(effect: Effect): EffectTrack? = channels[effect]
 
     public fun sample(effect: Effect, seconds: Double): Double =
         channels[effect]?.sample(seconds) ?: 0.0

@@ -70,6 +70,7 @@ class PresentationTest {
         var host = emptyList<Key>()
         val camera = DisplayCamera(viewer, terrain, Presentation(false, effects) { host })
         camera.show(Pos.ZERO)
+        repeat(480) { camera.advance(it / 20.0) }
         host = listOf(Key.key("demo:active"))
         camera.close()
         assertEquals(

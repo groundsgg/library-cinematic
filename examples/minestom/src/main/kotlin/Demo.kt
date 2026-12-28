@@ -51,36 +51,6 @@ private class Window(val player: Player) : DisplayCamera.Terrain {
     }
 }
 
-private fun showcase(): EffectTimeline =
-    EffectTimeline(
-        EffectTrack(
-            Effect.FADE,
-            listOf(
-                EffectKey(0.0, 1.0),
-                EffectKey(3.0, 0.0),
-                EffectKey(21.0, 0.0),
-                EffectKey(23.5, 1.0),
-            ),
-        ),
-        EffectTrack(
-            Effect.LETTERBOX,
-            listOf(
-                EffectKey(0.0, 0.0),
-                EffectKey(3.0, 1.0),
-                EffectKey(21.0, 1.0),
-                EffectKey(23.5, 0.0),
-            ),
-        ),
-        EffectTrack(
-            Effect.VIGNETTE,
-            listOf(EffectKey(3.0, 0.0), EffectKey(8.0, 1.0), EffectKey(12.0, 0.0)),
-        ),
-        EffectTrack(
-            Effect.BLOOM,
-            listOf(EffectKey(12.0, 0.0), EffectKey(16.0, 1.0), EffectKey(21.0, 0.0)),
-        ),
-    )
-
 fun main(args: Array<String>) {
     val server = MinecraftServer.init()
     val world = MinecraftServer.getInstanceManager().createInstanceContainer()
@@ -121,7 +91,6 @@ fun main(args: Array<String>) {
         player: Player,
         long: Boolean,
         effect: String? = null,
-        timeline: EffectTimeline? = null,
     ) {
         if (player.instance !== world || !player.isOnline) return
         active.computeIfAbsent(player) {
@@ -138,7 +107,6 @@ fun main(args: Array<String>) {
                                 effect?.let { net.kyori.adventure.key.Key.key("cinematic", it) }
                             )
                     ),
-                    timeline = timeline,
                 ),
             )
         }
@@ -148,7 +116,7 @@ fun main(args: Array<String>) {
         cmd.setDefaultExecutor { sender, _ -> if (sender is Player) action(sender) }
         MinecraftServer.getCommandManager().register(cmd)
     }
-    command("cinema") { start(it, false, timeline = showcase()) }
+    command("cinema") { start(it, false, "showcase") }
     command("shortflight") { start(it, false) }
     for (effect in listOf("vignette", "noir", "warm")) command(effect) { start(it, false, effect) }
     command("longflight") { start(it, true) }
@@ -190,5 +158,5 @@ fun main(args: Array<String>) {
                 .schedule()
         }
     }
-    server.start("127.0.0.1", 25589)
+    server.start("127.0.0.1", System.getProperty("cinematic.port", "25589").toInt())
 }

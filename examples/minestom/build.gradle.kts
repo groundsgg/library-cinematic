@@ -37,12 +37,27 @@ val generateEffects by tasks.registering {
     }
 }
 
+val bakeShowcase by
+    tasks.registering(JavaExec::class) {
+        val folder = layout.buildDirectory.dir("generated/showcase")
+        outputs.dir(folder)
+        classpath = sourceSets.main.get().runtimeClasspath
+        mainClass.set("BakeShowcaseKt")
+        javaLauncher.set(
+            javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(25)) }
+        )
+        args(
+            folder.get().file("assets/cinematic/shaders/include/showcase.glsl").asFile.absolutePath
+        )
+    }
+
 val cinematicPack by
     tasks.registering(Zip::class) {
         archiveFileName.set("cinematic-pack-26.4.1.zip")
         destinationDirectory.set(layout.buildDirectory.dir("packs"))
         from(rootProject.file("examples/cinematic-pack"))
         from(generateEffects)
+        from(bakeShowcase)
         from(rootProject.file("LICENSE"))
         isPreserveFileTimestamps = false
         isReproducibleFileOrder = true

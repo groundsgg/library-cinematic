@@ -1,0 +1,41 @@
+{
+  "targets": {
+    "clock": { "width": 1, "height": 1, "persistent": true, "clear_color": 0 },
+    "stamp": { "width": 1, "height": 1 },
+    "color_buffer": {}
+  },
+  "passes": [
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "cinematic:post/stamp",
+      "inputs": [{ "sampler_name": "State", "target": "clock" }],
+      "output": "stamp"
+    },
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "cinematic:post/showcase",
+      "inputs": [
+        { "sampler_name": "In", "target": "minecraft:main" },
+        { "sampler_name": "State", "target": "stamp" }
+      ],
+      "output": "color_buffer"
+    },
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "cinematic:post/remember",
+      "inputs": [{ "sampler_name": "State", "target": "stamp" }],
+      "output": "clock"
+    },
+    {
+      "vertex_shader": "minecraft:core/screentriangle",
+      "fragment_shader": "minecraft:post/blit",
+      "inputs": [{ "sampler_name": "In", "target": "color_buffer" }],
+      "uniforms": {
+        "BlitConfig": [
+          { "name": "ColorModulate", "type": "vec4", "value": [1, 1, 1, 1] }
+        ]
+      },
+      "output": "minecraft:main"
+    }
+  ]
+}
