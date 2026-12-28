@@ -2,10 +2,16 @@ package gg.grounds.cinematic.editor
 
 /** Per-viewer output. The host releases its own sounds, captions and effects on close. */
 interface CueOutput {
+    /** Replace the viewer caption. Empty text clears it. */
     fun caption(text: String)
 
+    /** Play a one-shot Minecraft sound by its unqualified resource key. */
     fun sound(key: String)
 
+    /**
+     * Replace the ordered cinematic passes. An empty list releases the passes owned by this
+     * playback.
+     */
     fun effects(names: List<String>)
 }
 
@@ -57,8 +63,16 @@ class CueTrack(
         }
     }
 
+    /**
+     * Returns the last emitted caption while active at [time], or empty text. Seek before querying
+     * an earlier frame.
+     */
     fun captionAt(time: Double): String = if (time < captionEnd) latestCaption else ""
 
+    /**
+     * True once camera motion and the latest triggered sounds, transitions and captions have
+     * finished.
+     */
     fun finished(time: Double) = time >= end
 
     /** Freeze current ramps without changing the event cursor or the lifetime of late cues. */
@@ -86,6 +100,11 @@ class CueTrack(
         output.caption(captionAt(time))
     }
 
+    /**
+     * Advance in elapsed seconds and emit due events in order. Call [seek] before moving backwards.
+     *
+     * @return Whether the host should disable camera interpolation for this frame.
+     */
     fun advance(time: Double): Boolean {
         consume(time, false)
         return time < snapUntil

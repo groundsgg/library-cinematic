@@ -10,6 +10,7 @@ enum class Grade {
     BLOOM,
 }
 
+/** A fade to or from black, or a letterbox animation. NONE leaves ongoing transitions alone. */
 enum class Transition {
     NONE,
     FADE_IN,
@@ -18,6 +19,7 @@ enum class Transition {
     BARS_OUT,
 }
 
+/** Named sound presets. NONE emits no sound. */
 enum class CueSound {
     NONE,
     CLICK,
@@ -26,7 +28,14 @@ enum class CueSound {
     SPLASH,
 }
 
-/** Null retains the previous layer. Zero explicitly removes it. */
+/**
+ * Transition parameters and independent layer updates. Null retains a layer, zero clears it.
+ *
+ * @property durationMs Animation length in milliseconds from [durations].
+ * @property strength Peak opacity in percent from [strengths].
+ * @property vignette Edge shading in increments of five percent from 0 to 100.
+ * @property bloom Glow in increments of five percent from 0 to 100.
+ */
 data class CueEffects
 @JvmOverloads
 constructor(
@@ -35,8 +44,11 @@ constructor(
     val vignette: Int? = null,
     val bloom: Int? = null,
 ) {
+    /** Values supported by the resource pack. */
     companion object {
+        /** Supported lengths in milliseconds. */
         val durations = listOf(250, 650, 1000, 1500, 2000, 3000)
+        /** Supported peak opacities in percent. */
         val strengths = listOf(25, 50, 75, 100)
     }
 
@@ -46,6 +58,15 @@ constructor(
     }
 }
 
+/**
+ * Actions attached to a point, triggered before its hold.
+ *
+ * @property caption Up to 64 UTF-16 code units without control characters. Empty skips the caption.
+ * @property sound One-shot audio preset.
+ * @property grade Color or overlay preset.
+ * @property transition Animated overlay change.
+ * @property effects Animation settings and optional persistent layer changes.
+ */
 data class Cue
 @JvmOverloads
 constructor(
@@ -66,9 +87,14 @@ class Timeline internal constructor(private val plan: CompiledCinematic) {
 
     private var next = 0
 
+    /** Emits each newly reached zero-based point index and cue through [seconds], inclusive. */
     fun advance(seconds: Double, emit: (Int, Cue) -> Unit) =
         advanceTo(seconds) { emit(it.point, it.cue) }
 
+    /**
+     * Emits complete arrivals through [seconds] in playback order. The cursor never rewinds. Create
+     * a fresh timeline to replay.
+     */
     fun advanceTo(seconds: Double, emit: (Arrival) -> Unit) {
         require(seconds.isFinite() && seconds >= 0.0)
         while (next < plan.arrivals.size && plan.arrivals[next].seconds <= seconds) emit(

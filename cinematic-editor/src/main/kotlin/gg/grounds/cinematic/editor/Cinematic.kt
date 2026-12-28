@@ -5,7 +5,13 @@ import java.util.Collections
 
 internal val assetId = Regex("[a-z0-9_-]{1,48}")
 
-/** Spatial data and outgoing camera motion only. */
+/**
+ * One step in a stored camera path.
+ *
+ * @property point Eye and target within ±30 million blocks, with a hold up to 600 seconds.
+ * @property outgoing Motion at 0.1–100 blocks per second. Fixed durations are unsupported in stored
+ *   paths.
+ */
 data class PathPoint(val point: Point, val outgoing: Leg = Leg()) {
     init {
         require(outgoing.speed in 0.1..100.0 && outgoing.seconds == null)
@@ -16,8 +22,11 @@ data class PathPoint(val point: Point, val outgoing: Leg = Leg()) {
     }
 }
 
+/** Motion shared by shots, built from 2–128 ordered [points]. */
 class CameraPath(points: List<PathPoint>) {
+    /** Read-only copy of the path in traversal order. */
     val points: List<PathPoint> = Collections.unmodifiableList(points.toList())
+    /** Precomputed arc lengths and timings reused across playbacks. */
     val flight: Flight
 
     init {
@@ -25,17 +34,27 @@ class CameraPath(points: List<PathPoint>) {
         flight = Flight(points.map { it.point }, points.dropLast(1).map { it.outgoing })
     }
 
+    /** Serializes motion and cuts as a version 1 camera path. */
     fun toJson(): String = AssetJson.path(this)
 
+    /** Camera path decoding. */
     companion object {
+        /** Validates a camera path document and builds its flight. */
         @JvmStatic fun fromJson(json: String): CameraPath = AssetJson.readPath(json)
     }
 }
 
-/** A path can occur multiple times with different cues. Point indices are zero-based. */
+/**
+ * A single use of a reusable path.
+ *
+ * @property path Asset ID without extension or directory.
+ * @param cues Arrival events by zero-based point index.
+ * @property pan Optional shot-local orientation override.
+ */
 class Shot
 @JvmOverloads
 constructor(val path: String, cues: Map<Int, Cue> = emptyMap(), val pan: Pan? = null) {
+    /** Events sorted by zero-based index. JSON stores these as one-based numbers. */
     val cues: Map<Int, Cue> = Collections.unmodifiableMap(cues.toSortedMap())
 
     init {
@@ -45,13 +64,21 @@ constructor(val path: String, cues: Map<Int, Cue> = emptyMap(), val pan: Pan? = 
     }
 }
 
+/** Sequence definition containing 1–128 shots in playback order. */
 class Cinematic(shots: List<Shot>) {
+    /** Snapshot of references and shot-specific presentation. */
     val shots: List<Shot> = Collections.unmodifiableList(shots.toList())
 
     init {
         require(shots.size in 1..128)
     }
 
+    /**
+     * Resolves each distinct path ID once and precomputes cuts and arrival times.
+     *
+     * @param resolve Maps a path ID to motion. Resolver exceptions propagate to the caller.
+     * @throws IllegalArgumentException for a cue outside its path or a pan longer than its shot.
+     */
     fun compile(resolve: (String) -> CameraPath): CompiledCinematic {
         val paths = mutableMapOf<String, CameraPath>()
         val clips = shots.map { shot ->
@@ -67,13 +94,25 @@ class Cinematic(shots: List<Shot>) {
         return CompiledCinematic(shots, clips)
     }
 
+    /** Serializes the shots and references without embedding the paths. */
     fun toJson(): String = AssetJson.sequence(this)
 
+    /** Sequence decoding. */
     companion object {
+        /** Parses the sequence. Call [Cinematic.compile] to validate referenced assets. */
         @JvmStatic fun fromJson(json: String): Cinematic = AssetJson.readSequence(json)
     }
 }
 
+/**
+ * A point reached on the absolute sequence clock.
+ *
+ * @property seconds Elapsed time before the hold.
+ * @property shot Zero-based shot index.
+ * @property point Zero-based index within that shot.
+ * @property cut Snap to this pose without client interpolation.
+ * @property cue Event to apply, empty for an unannotated point.
+ */
 data class Arrival(
     val seconds: Double,
     val shot: Int,
@@ -90,6 +129,7 @@ class CompiledCinematic
 internal constructor(shots: List<Shot>, private val paths: List<CameraPath>) {
     private val pans = shots.map { it.pan }
     private val starts = DoubleArray(paths.size)
+    /** Total camera time in seconds, excluding additional caption and effect lifetimes. */
     val duration: Double
     internal val arrivals: List<Arrival>
 
@@ -110,10 +150,17 @@ internal constructor(shots: List<Shot>, private val paths: List<CameraPath>) {
         duration = offset
     }
 
+    /** Samples the recorded shot and pan, clamping time to the available poses. */
     fun sample(seconds: Double): Pose = sample(seconds, null)
 
+    /**
+     * Samples with a viewer-specific [aim] using global elapsed seconds. The recorded pan uses
+     * shot-local time.
+     */
     fun sample(seconds: Double, aim: Aim?): Pose {
         require(seconds.isFinite())
+        // At a shared boundary the incoming shot owns the pose. The timeline still delivers
+        // both arrivals so the outgoing shot cannot lose its final cue.
         val found = starts.binarySearch(seconds)
         val index = if (found >= 0) found else (found.inv() - 1).coerceAtLeast(0)
         val pan = pans[index]
@@ -128,5 +175,6 @@ internal constructor(shots: List<Shot>, private val paths: List<CameraPath>) {
         return paths[index].flight.sample(seconds - starts[index], focus)
     }
 
+    /** Creates an independent event cursor. Use one per viewer and playback. */
     fun timeline() = Timeline(this)
 }

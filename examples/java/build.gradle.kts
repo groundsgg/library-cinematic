@@ -10,6 +10,15 @@ repositories {
     mavenCentral()
 }
 
-dependencies { implementation("gg.grounds:cinematic-core:0.1.0-SNAPSHOT") }
+val cinematicVersion =
+    providers
+        .gradleProperty("cinematicVersion")
+        .orElse(
+            providers.fileContents(layout.projectDirectory.file("../../version.txt")).asText.map {
+                it.trim()
+            }
+        )
+
+dependencies { implementation("gg.grounds:cinematic-core:${cinematicVersion.get()}") }
 
 application { mainClass.set("CameraDemo") }

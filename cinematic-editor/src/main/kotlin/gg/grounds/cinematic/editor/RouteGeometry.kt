@@ -3,6 +3,7 @@ package gg.grounds.cinematic.editor
 import gg.grounds.cinematic.core.Vec3 as Vec
 import kotlin.math.*
 
+/** Suggested block materials for the path, focus and endpoints. */
 enum class Tint {
     DIAMOND_BLOCK,
     GOLD_BLOCK,
@@ -10,6 +11,7 @@ enum class Tint {
     RED_CONCRETE,
 }
 
+/** Label role used by the host for styling and localization. */
 enum class Kind {
     START,
     END,
@@ -18,14 +20,34 @@ enum class Kind {
     TARGET,
 }
 
+/** A viewer-local render primitive. The host owns display lifetimes. */
 sealed interface RoutePart {
+    /** World-space anchor for distance culling. */
     val center: Vec
 }
 
+/**
+ * A colored line segment in world coordinates.
+ *
+ * @property a Start position.
+ * @property b End position.
+ * @property width Thickness in blocks.
+ * @property tint Suggested material.
+ */
 class Beam(val a: Vec, val b: Vec, val width: Double, val tint: Tint) : RoutePart {
+    /** Midpoint of the segment. */
     override val center = a.lerp(b, 0.5)
 }
 
+/**
+ * Display anchor and values for a localized label.
+ *
+ * @property center World-space label position.
+ * @property kind Semantic role.
+ * @property number One-based point number, zero for a target.
+ * @property arrival Selected point arrival time in seconds.
+ * @property travel Travel seconds excluding the previous hold.
+ */
 class Label(
     override val center: Vec,
     val kind: Kind,
@@ -79,6 +101,10 @@ private fun MutableList<RoutePart>.focus(point: Vec, target: Vec) {
     add(Label(target, Kind.TARGET))
 }
 
+/**
+ * Builds path beams and labels. Pass a zero-based [selected] index for a target and timing details
+ * or null for an overview.
+ */
 fun routeGeometry(draft: CameraDraft, selected: Int?): List<RoutePart> = buildList {
     val flight = draft.flight
 

@@ -16,11 +16,23 @@ class CinematicFiles(private val directory: Path) {
         return Files.readString(path)
     }
 
+    /**
+     * Reads a sequence and its referenced paths from local storage.
+     *
+     * @throws IllegalArgumentException for invalid IDs, links, missing assets, documents over 256
+     *   KiB or unresolved references.
+     */
     fun load(id: String): CompiledCinematic {
         val cinematic = Cinematic.fromJson(read(file("sequences", id)))
         return cinematic.compile { CameraPath.fromJson(read(file("paths", it))) }
     }
 
+    /**
+     * Writes a path and single-shot sequence with the same [id]. The saved draft remains untouched.
+     *
+     * @throws java.nio.file.FileAlreadyExistsException if either destination exists.
+     * @throws IllegalArgumentException for invalid IDs, oversized files or an unplayable draft.
+     */
     fun export(id: String, draft: CameraDraft) {
         val sequence = file("sequences", id)
         val path = file("paths", id)

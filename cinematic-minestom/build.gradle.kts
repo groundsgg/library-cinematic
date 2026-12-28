@@ -1,9 +1,4 @@
-plugins {
-    kotlin("jvm")
-    `java-library`
-}
-
-repositories { mavenCentral() }
+plugins { kotlin("jvm") }
 
 kotlin {
     jvmToolchain(25)
@@ -18,14 +13,6 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.13.4")
 }
 
-tasks.test { useJUnitPlatform() }
-
-group = "gg.grounds"
-
-version = "0.1.0-SNAPSHOT"
-
-java { withSourcesJar() }
-
-tasks.withType<Jar>().configureEach {
-    from(rootProject.file("LICENSE")) { into("META-INF") }
+tasks.test {
+    useJUnitPlatform()
 }

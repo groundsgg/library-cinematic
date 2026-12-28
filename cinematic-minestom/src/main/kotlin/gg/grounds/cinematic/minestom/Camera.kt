@@ -12,23 +12,35 @@ import net.minestom.server.entity.*
 import net.minestom.server.network.packet.server.play.*
 import net.minestom.server.network.packet.server.play.data.PositionPath
 
+/** Terminal outcome of one playback. The first outcome wins. */
 public enum class Result {
+    /** The camera and final cues have finished. */
     COMPLETED,
+    /** Explicitly skipped by the caller. */
     SKIPPED,
+    /** Closed early, for example on disconnect. */
     INTERRUPTED,
+    /** Preparation timed out or a playback operation threw an exception. */
     FAILED,
 }
 
 /** Host owns terrain visibility. Return false until the start position is prepared. */
 public interface CameraView : AutoCloseable {
+    /**
+     * Check terrain at the absolute starting position. Return false to retry on a subsequent tick.
+     */
     public fun prepare(position: Pos): Boolean
 
+    /** Attach the viewer at the prepared starting pose. */
     public fun show(position: Pos)
 
+    /** Update the absolute pose using normal camera interpolation. */
     public fun move(position: Pos)
 
+    /** Jump to a new shot. Override to suppress interpolation across the cut. */
     public fun cut(position: Pos): Unit = move(position)
 
+    /** Update time-based effects at the current position in seconds. */
     public fun advance(seconds: Double) {}
 }
 
@@ -43,12 +55,17 @@ private constructor(
     private val view: CameraView,
     private val cues: CueTrack? = null,
 ) : AutoCloseable {
+    /** Play a path relative to [anchor]. Playback owns [view] and closes it on termination. */
     public constructor(
         flight: Flight,
         anchor: Vec,
         view: CameraView,
     ) : this(flight.duration, flight::sample, null, {}, anchor, view)
 
+    /**
+     * Play a compiled sequence relative to [anchor]. [onArrival] runs on the tick thread for each
+     * crossed point.
+     */
     @JvmOverloads
     public constructor(
         cinematic: CompiledCinematic,
@@ -64,6 +81,7 @@ private constructor(
         view,
     )
 
+    /** Factories for playback with built-in cue handling. */
     public companion object {
         /** Render the full sequence. Enable pack passes only for viewers with the pack loaded. */
         @JvmStatic
@@ -93,9 +111,14 @@ private constructor(
 
     private var requested: Long? = null
     private var started: Long? = null
+    /** Null until termination. Set before the view is released. */
     public var result: Result? = null
         private set
 
+    /**
+     * Prepare or advance using a monotonic timestamp in nanoseconds. Preparation times out after
+     * five seconds. Exceptions propagate after cleanup.
+     */
     public fun tick(now: Long) {
         if (result != null) return
         try {
@@ -144,8 +167,10 @@ private constructor(
         view.close()
     }
 
+    /** End immediately with [Result.SKIPPED] without firing remaining cues. */
     public fun skip(): Unit = finish(Result.SKIPPED)
 
+    /** Interrupt an active or pending playback. Repeated calls have no effect. */
     override fun close(): Unit = finish(Result.INTERRUPTED)
 }
 
@@ -158,15 +183,19 @@ constructor(
     private val presentation: Presentation = Presentation(),
     private val timeline: EffectTimeline? = null,
 ) : CameraView {
+    /** Host-owned chunk visibility for one viewer. Release any retained chunks on close. */
     public interface Terrain : AutoCloseable {
+        /** True when the viewer can see terrain at the given world position. */
         public fun ready(position: Pos): Boolean
     }
 
     private val id = Entity.generateId()
     private var visible = false
 
+    /** Ask the terrain provider whether the first frame is ready. */
     override fun prepare(position: Pos): Boolean = terrain.ready(position)
 
+    /** Enter presentation mode and attach the viewer to a private display entity. */
     override fun show(position: Pos) {
         visible = true
         presentation.enter(player)
@@ -189,6 +218,7 @@ constructor(
     private var lastEffects = presentation.baseEffects
     private var touchedEffects = false
 
+    /** Sample the optional effect timeline at [seconds] and send changed passes. */
     override fun advance(seconds: Double) {
         if (!visible || timeline == null) return
         applyEffects(presentation.effectsAt(timeline, seconds))
@@ -226,6 +256,7 @@ constructor(
 
     private var resumeInterpolation = false
 
+    /** Disable interpolation for the jump and restore it on the next move. */
     override fun cut(position: Pos) {
         interpolation(0)
         resumeInterpolation = false
@@ -233,6 +264,7 @@ constructor(
         resumeInterpolation = true
     }
 
+    /** Send the next absolute pose. Throws if its terrain is unavailable. */
     override fun move(position: Pos) {
         if (resumeInterpolation) {
             interpolation(2)
@@ -251,6 +283,10 @@ constructor(
         )
     }
 
+    /**
+     * Detach the camera, restore the presentation and release terrain even if the viewer
+     * disconnected.
+     */
     override fun close() {
         try {
             if (visible) {

@@ -5,10 +5,20 @@ import kotlin.math.sin
 
 /** Local coordinates. Return null if a moving subject is unavailable. */
 public fun interface Aim {
+    /**
+     * Returns the subject at elapsed [seconds] in the same frame as the camera [position], or null
+     * to use the recorded aim.
+     */
     public fun target(seconds: Double, position: Vec3): Vec3?
 }
 
-/** Degrees. Yaw zero looks along +Z, positive yaw turns toward -X, positive pitch looks down. */
+/**
+ * An orientation at a time relative to the shot.
+ *
+ * @property seconds Nonnegative elapsed time, including holds.
+ * @property yaw Heading in degrees. Zero faces +Z and positive values turn toward −X.
+ * @property pitch Vertical angle in degrees from −90 (up) through 90 (down).
+ */
 public data class PanKey(
     public val seconds: Double,
     public val yaw: Double,
@@ -20,10 +30,16 @@ public data class PanKey(
     }
 }
 
-/** Timed rotation independent of camera travel. Each pair takes the shortest turn. */
+/**
+ * Rotation independent of travel. Holds the first and last orientations outside the key range.
+ *
+ * @param keys Nonempty list in strictly increasing time order.
+ * @property easing Interpolation applied separately to each shortest yaw turn.
+ */
 public class Pan
 @JvmOverloads
 constructor(keys: List<PanKey>, public val easing: Easing = Easing.SMOOTHSTEP) : Aim {
+    /** Immutable snapshot of the supplied keys in playback order. */
     public val keys: List<PanKey> = java.util.Collections.unmodifiableList(keys.toList())
 
     init {
@@ -33,6 +49,7 @@ constructor(keys: List<PanKey>, public val easing: Easing = Easing.SMOOTHSTEP) :
         )
     }
 
+    /** Returns a point one block along the interpolated viewing direction from [position]. */
     override fun target(seconds: Double, position: Vec3): Vec3 {
         require(seconds.isFinite())
         val index = keys.binarySearchBy(seconds) { it.seconds }

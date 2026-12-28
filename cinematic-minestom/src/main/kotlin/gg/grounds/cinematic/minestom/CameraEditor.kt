@@ -75,6 +75,7 @@ public class CameraEditor(
             EditorSession(DraftFiles(directory.resolve(it.uuid.toString())))
         }
 
+    /** Show tools for an authorized, idle player with no inventory open. */
     public fun enter(player: Player) {
         if (!allowed(player) || playing(player) || player.openInventory != null) return
         tools
@@ -86,6 +87,7 @@ public class CameraEditor(
             .refresh()
     }
 
+    /** Hide tools and the overlay while retaining the current draft. */
     public fun exit(player: Player) {
         tools.remove(player)?.close()
         sessions[player]?.let { session ->
@@ -94,6 +96,7 @@ public class CameraEditor(
         }
     }
 
+    /** Forward player packets here to handle editor controls and recheck permissions. */
     public fun packet(event: PlayerPacketEvent) {
         val p = event.player
         val bar = tools[p] ?: return
@@ -104,6 +107,7 @@ public class CameraEditor(
         bar.packet(event, playing(p))
     }
 
+    /** Forward custom clicks to the active editor while playback is idle. */
     public fun click(event: PlayerCustomClickEvent) {
         val p = event.player
         if (allowed(p) && !playing(p)) tools[p]?.click(event)
@@ -125,6 +129,7 @@ public class CameraEditor(
         )
     }
 
+    /** Refresh the overlay and tool state on the player tick. */
     public fun tick(player: Player) {
         val session = sessions[player] ?: return
         if (!allowed(player)) forget(player)
@@ -135,6 +140,9 @@ public class CameraEditor(
         } else session.clearOverlay(player)
     }
 
+    /**
+     * Release the editor session on disconnect or permission loss. Save any required drafts first.
+     */
     public fun forget(player: Player) {
         tools.remove(player)?.close()
         sessions.remove(player)?.clearOverlay(player)

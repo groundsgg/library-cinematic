@@ -1,6 +1,13 @@
 package gg.grounds.cinematic.core
 
-/** Speed is in blocks per second. Fixed seconds override speed and resist rescaling. */
+/**
+ * Motion leaving one point and ending at the next.
+ *
+ * @property speed Positive average blocks per second before duration scaling.
+ * @property seconds Optional fixed travel duration, excluding holds. Overrides speed.
+ * @property easing Maps elapsed fraction to distance fraction.
+ * @property cut Hold the outgoing pose for the travel time and jump at arrival.
+ */
 public data class Leg
 @JvmOverloads
 constructor(
@@ -15,7 +22,17 @@ constructor(
     }
 }
 
-/** Immutable, reusable flight. All times are seconds relative to the start. */
+/**
+ * Immutable, reusable camera path. All times are elapsed seconds.
+ *
+ * @param points At least two positions with no consecutive duplicates.
+ * @param legs One outgoing motion per adjacent pair of points.
+ * @param curve Geometry to use between points. Cuts isolate spline tangents.
+ * @param totalSeconds Optional target length. Holds and fixed legs keep their durations. Flexible
+ *   legs scale proportionally.
+ * @throws IllegalArgumentException for inconsistent timing, invalid geometry or excessive
+ *   subdivision.
+ */
 public class Flight
 @JvmOverloads
 constructor(
@@ -27,13 +44,17 @@ constructor(
     private val points = points.toList()
     private val legs = legs.toList()
     private val arcs: List<Arc>
+    /** Elapsed seconds at each point before its hold. The first entry is zero. */
     public val arrivals: List<Double>
+    /** Length in seconds including the last hold. */
     public val duration: Double
 
     init {
         require(points.size >= 2 && legs.size == points.size - 1) {
             "Expected one leg between each pair of points"
         }
+        // Share one subdivision budget across all legs so a long imported route cannot
+        // multiply the maximum work of a single curve by its point count.
         var budget = 500_000
         arcs =
             legs.indices.map { i ->
@@ -67,12 +88,15 @@ constructor(
         require(duration.isFinite()) { "Invalid flight duration" }
     }
 
-    /** Clamps elapsed time to the clip, including the final hold. */
+    /** Samples the recorded pose at [seconds], clamped to the flight including its final hold. */
     public fun sample(seconds: Double): Pose = sample(seconds, null)
 
     /**
-     * The optional aim runs during holds too. A missing or coincident target falls back to the
-     * path.
+     * Samples with an optional [aim] override during travel and holds. Missing or coincident
+     * targets fall back to the recorded aim.
+     *
+     * @throws IllegalArgumentException for nonfinite time or a final target coincident with the
+     *   camera.
      */
     public fun sample(seconds: Double, aim: Aim?): Pose {
         require(seconds.isFinite()) { "Invalid sample time" }
@@ -89,7 +113,9 @@ constructor(
         return Pose(position, if (t == 0.0) p.lookAt else p.lookAt.mix(points[i + 1].lookAt, t))
     }
 
-    /** Renderable edges only. Hard cuts are gaps in the route. */
+    /**
+     * Calls [emit] for each visible edge with positive [maxDeviation] in blocks. Cuts leave gaps.
+     */
     public fun segments(maxDeviation: Double, emit: (Vec3, Vec3) -> Unit) {
         var count = 0
         for ((i, arc) in arcs.withIndex()) {
@@ -103,7 +129,10 @@ constructor(
         }
     }
 
-    /** Adaptive polyline in blocks. Shared endpoints occur once. */
+    /**
+     * Returns an adaptive polyline with a positive [maxDeviation] in blocks. Use [segments] to omit
+     * cuts.
+     */
     public fun polyline(maxDeviation: Double): List<Vec3> = buildList {
         add(points.first().position)
         for (arc in arcs) arc.cubic.flatten(maxDeviation) { _, p ->

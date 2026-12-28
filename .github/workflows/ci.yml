@@ -1,5 +1,5 @@
 ---
-name: Cinematic core
+name: Cinematic build
 "on":
   push:
     branches: [main]
@@ -19,5 +19,6 @@ jobs:
           java-version: "25"
       - run: >-
           ./gradlew build
-          :cinematic-core:publishAllPublicationsToDemoRepository
+          publishAllPublicationsToDemoRepository
       - run: ./gradlew -p examples/java run
+      - run: ./gradlew -p examples/consumer run

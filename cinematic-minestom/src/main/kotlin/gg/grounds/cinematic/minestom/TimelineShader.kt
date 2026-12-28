@@ -4,6 +4,10 @@ import gg.grounds.cinematic.core.*
 
 /** Generates pack-time GLSL functions for the client clock in the example pack. */
 public object TimelineShader {
+    /**
+     * Return GLSL for all passes, using seconds as input. Rejects keys at or beyond 600 seconds and
+     * times indistinguishable as floats.
+     */
     @JvmStatic
     public fun generate(timeline: EffectTimeline): String = buildString {
         for (effect in Effect.entries) {

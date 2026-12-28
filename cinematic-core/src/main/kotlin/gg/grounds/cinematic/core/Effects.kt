@@ -1,5 +1,6 @@
 package gg.grounds.cinematic.core
 
+/** Independent post-processing channels, composited in declaration order. */
 public enum class Effect {
     BLOOM,
     VIGNETTE,
@@ -7,6 +8,12 @@ public enum class Effect {
     FADE,
 }
 
+/**
+ * A sample on a single effect channel.
+ *
+ * @property seconds Finite nonnegative time from playback start.
+ * @property intensity Normalized strength from zero to one inclusive.
+ */
 public data class EffectKey(public val seconds: Double, public val intensity: Double) {
     init {
         require(seconds.isFinite() && seconds >= 0) { "Invalid effect time" }
@@ -14,7 +21,13 @@ public data class EffectKey(public val seconds: Double, public val intensity: Do
     }
 }
 
-/** An independent channel on the same clock as the camera. Holds its last value. */
+/**
+ * One channel on the camera clock.
+ *
+ * @property effect Channel controlled by this track.
+ * @param keys Nonempty samples with strictly increasing times.
+ * @property easing Interpolation between successive samples.
+ */
 public class EffectTrack
 @JvmOverloads
 constructor(
@@ -22,6 +35,7 @@ constructor(
     keys: List<EffectKey>,
     public val easing: Easing = Easing.SMOOTHSTEP,
 ) {
+    /** Immutable samples in time order. */
     public val keys: List<EffectKey> = java.util.Collections.unmodifiableList(keys.toList())
 
     init {
@@ -33,6 +47,7 @@ constructor(
         }
     }
 
+    /** Returns zero before the first key and holds the last intensity after the final key. */
     public fun sample(seconds: Double): Double {
         require(seconds.isFinite())
         val index = keys.binarySearchBy(seconds) { it.seconds }
@@ -48,6 +63,11 @@ constructor(
     }
 }
 
+/**
+ * Immutable set of independent channels.
+ *
+ * @throws IllegalArgumentException if two tracks control the same effect.
+ */
 public class EffectTimeline(vararg tracks: EffectTrack) {
     private val channels = tracks.associateBy { it.effect }
 
@@ -55,8 +75,10 @@ public class EffectTimeline(vararg tracks: EffectTrack) {
         require(channels.size == tracks.size) { "Duplicate effect track" }
     }
 
+    /** Returns the channel definition or null when the effect is absent. */
     public fun track(effect: Effect): EffectTrack? = channels[effect]
 
+    /** Returns the normalized intensity at [seconds], or zero for an absent channel. */
     public fun sample(effect: Effect, seconds: Double): Double =
         channels[effect]?.sample(seconds) ?: 0.0
 }

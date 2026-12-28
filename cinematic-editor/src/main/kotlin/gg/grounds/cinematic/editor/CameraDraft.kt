@@ -3,7 +3,13 @@ package gg.grounds.cinematic.editor
 import gg.grounds.cinematic.core.*
 import java.nio.file.*
 
-/** A node owns the timing of the leg leaving it. */
+/**
+ * Editable point and its arrival event.
+ *
+ * @property point Eye, target and hold.
+ * @property outgoing Motion toward the next point. Ignored at the last node.
+ * @property cue Event applied before the hold.
+ */
 public data class CameraNode
 @JvmOverloads
 constructor(
@@ -14,20 +20,35 @@ constructor(
     internal val motion = PathPoint(point, outgoing)
 }
 
+/**
+ * Immutable edit snapshot. Empty and single-node drafts cannot play.
+ *
+ * @param nodes Up to 128 nodes with distinct adjacent positions.
+ * @property pan Optional rotation spanning at most the duration of this draft.
+ */
 public class CameraDraft
 @JvmOverloads
 constructor(nodes: List<CameraNode> = emptyList(), val pan: Pan? = null) {
+    /** Ordered nodes detached from the input list. */
     public val nodes: List<CameraNode> = java.util.Collections.unmodifiableList(nodes.toList())
+    /** Reusable motion without events, or null until two nodes exist. */
     public val path: CameraPath?
+    /** Base motion for geometry previews. Use [compile] to include the pan and events. */
     public val flight: Flight?
         get() = path?.flight
 
+    /**
+     * Creates a single shot referencing [pathId]. The caller supplies the path to the resolver.
+     *
+     * @throws IllegalArgumentException if the draft cannot play or the ID is invalid.
+     */
     public fun cinematic(pathId: String): Cinematic {
         requireNotNull(path)
         val cues = nodes.indices.filter { nodes[it].cue != Cue() }.associateWith { nodes[it].cue }
         return Cinematic(listOf(Shot(pathId, cues, pan)))
     }
 
+    /** Resolves the current draft in memory. Requires two or more nodes. */
     public fun compile(): CompiledCinematic = cinematic("draft").compile { requireNotNull(path) }
 
     init {
@@ -62,13 +83,20 @@ constructor(nodes: List<CameraNode> = emptyList(), val pan: Pan? = null) {
         return CameraDraft(next, adjusted)
     }
 
+    /** Writes a draft using the earliest schema that supports every selected feature. */
     public fun toJson(): String = AssetJson.draft(this)
 
+    /** Draft decoding. */
     public companion object {
+        /** Reads draft versions 1–4. Invalid JSON or geometry throws [IllegalArgumentException]. */
         @JvmStatic public fun fromJson(json: String): CameraDraft = AssetJson.readDraft(json)
     }
 }
 
+/**
+ * Synchronous store for trusted local drafts. Scope the directory and enforce overwrite permissions
+ * in the host.
+ */
 class DraftFiles(private val directory: Path) {
     private fun file(name: String): Path {
         require(assetId.matches(name)) {
@@ -77,8 +105,14 @@ class DraftFiles(private val directory: Path) {
         return directory.resolve("$name.json")
     }
 
+    /** Checks for an entry at the validated [name] without following its final link. */
     fun exists(name: String): Boolean = Files.exists(file(name), LinkOption.NOFOLLOW_LINKS)
 
+    /**
+     * Atomically replaces the named draft using a sibling temporary file.
+     *
+     * @throws java.io.IOException if the filesystem cannot write or atomically replace the file.
+     */
     fun save(name: String, draft: CameraDraft) {
         val target = file(name)
         Files.createDirectories(directory)
@@ -96,6 +130,11 @@ class DraftFiles(private val directory: Path) {
         }
     }
 
+    /**
+     * Reads a regular file up to 256 KiB. Supply [name] without its extension.
+     *
+     * @throws IllegalArgumentException for missing, oversized or malformed drafts.
+     */
     fun load(name: String): CameraDraft {
         val target = file(name)
         require(

@@ -2,23 +2,32 @@ package gg.grounds.cinematic.editor
 
 import gg.grounds.cinematic.core.*
 
+/**
+ * Mutable single-viewer editing session with one reversible edit. Serialize calls on the host
+ * thread.
+ */
 open class RouteEditor(private val files: DraftFiles) {
+    /** Current immutable snapshot. Failed validation leaves it unchanged. */
     var draft = CameraDraft()
         private set
 
     private var previous: CameraDraft? = null
 
+    /** Zero-based selected node or null for the route overview. */
     var selected: Int? = null
         private set
 
+    /** Whether the renderer should show route markers. */
     var visible = true
         private set
 
+    /** Last loaded or saved ID, or null for an unnamed draft. */
     var name: String? = null
         private set
 
     private var previousName: String? = null
 
+    /** Checks the draft store for a validated file stem. */
     fun exists(name: String): Boolean = files.exists(name)
 
     private fun replace(next: CameraDraft, nextName: String? = name) {
@@ -53,11 +62,16 @@ open class RouteEditor(private val files: DraftFiles) {
         selected = focus
     }
 
+    /**
+     * Inserts [key] in time order or replaces the key at that time. The chosen [easing] applies to
+     * the whole pan.
+     */
     fun recordPan(key: PanKey, easing: Easing = draft.pan?.easing ?: Easing.SMOOTHSTEP) {
         val keys = draft.pan?.keys.orEmpty().filterNot { it.seconds == key.seconds }
         setPan(Pan((keys + key).sortedBy { it.seconds }, easing))
     }
 
+    /** Removes a zero-based key, clearing the pan when no keys remain. */
     fun removePanKey(index: Int) {
         val pan = requireNotNull(draft.pan)
         require(index in pan.keys.indices)
@@ -66,6 +80,7 @@ open class RouteEditor(private val files: DraftFiles) {
         setPan(if (keys.isEmpty()) null else Pan(keys, pan.easing))
     }
 
+    /** Replaces the complete pan as one undoable edit. Pass null to restore path targets. */
     fun setPan(pan: Pan?) {
         if (pan?.keys == draft.pan?.keys && pan?.easing == draft.pan?.easing) return
         val focus = selected
@@ -73,6 +88,7 @@ open class RouteEditor(private val files: DraftFiles) {
         selected = focus
     }
 
+    /** Assigns [cue] at the zero-based [index] and sets the outgoing [cut] flag. */
     fun timeline(index: Int, cue: Cue, cut: Boolean) {
         val nodes = draft.nodes.toMutableList()
         val node = requireNotNull(nodes.getOrNull(index))
@@ -84,6 +100,10 @@ open class RouteEditor(private val files: DraftFiles) {
         selected = index
     }
 
+    /**
+     * Updates speed in blocks per second, hold in seconds and easing. A null cut leaves the current
+     * mode unchanged.
+     */
     @JvmOverloads
     fun properties(index: Int, speed: Double, hold: Double, easing: Easing, cut: Boolean? = null) {
         val nodes = draft.nodes.toMutableList()
@@ -102,6 +122,15 @@ open class RouteEditor(private val files: DraftFiles) {
         selected = index
     }
 
+    /**
+     * Executes a tokenized editor command with one-based node numbers.
+     *
+     * @param args Command and arguments without the command prefix.
+     * @param capture Supplies the current eye and look target when the command needs them.
+     * @return Short English feedback for the demo host.
+     * @throws IllegalArgumentException for invalid edits or unsupported commands.
+     * @throws java.io.IOException for storage failures.
+     */
     fun edit(args: List<String>, capture: () -> Point): String {
 
         val op = args.first()
