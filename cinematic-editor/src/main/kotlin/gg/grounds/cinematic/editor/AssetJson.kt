@@ -13,9 +13,11 @@ internal object AssetJson {
         key: String,
         items: List<JsonObject>,
         pan: Pan? = null,
+        stage: Stage = Stage(),
     ) =
         json.toJson(
             JsonObject().apply {
+                if (!stage.empty) add("stage", stageJson(stage))
                 if (type != null) addProperty("type", type)
                 addProperty("version", version)
                 pan?.let { add("pan", panJson(it)) }
@@ -112,12 +114,14 @@ internal object AssetJson {
             }
         return document(
             null,
-            if (draft.nodes.any { it.cue.scene != null }) 5
+            if (!draft.stage.empty) 6
+            else if (draft.nodes.any { it.cue.scene != null }) 5
             else if (draft.nodes.any { it.cue.effects != CueEffects() }) 4
             else if (draft.pan != null) 3 else if (points.any { it.has("timeline") }) 2 else 1,
             "points",
             points,
             draft.pan,
+            draft.stage,
         )
     }
 
@@ -132,7 +136,8 @@ internal object AssetJson {
     fun sequence(sequence: Cinematic) =
         document(
             "cinematic",
-            if (sequence.shots.any { shot -> shot.cues.values.any { it.scene != null } }) 4
+            if (!sequence.stage.empty) 5
+            else if (sequence.shots.any { shot -> shot.cues.values.any { it.scene != null } }) 4
             else if (
                 sequence.shots.any { shot -> shot.cues.values.any { it.effects != CueEffects() } }
             )
@@ -153,6 +158,7 @@ internal object AssetJson {
                     )
                 }
             },
+            stage = sequence.stage,
         )
 
     private fun JsonElement.number(): Double {
@@ -231,7 +237,7 @@ internal object AssetJson {
                 require(
                     version == 1.0 ||
                         (type == "cinematic" &&
-                            (version == 2.0 || version == 3.0 || version == 4.0))
+                            (version == 2.0 || version == 3.0 || version == 4.0 || version == 5.0))
                 )
             }
             return parse(root)
@@ -246,7 +252,8 @@ internal object AssetJson {
             val pan = root["pan"]?.asJsonObject?.readPan()
             require(
                 root["version"].number() ==
-                    if (points.any { it["timeline"]?.asJsonObject?.has("scene") == true }) 5.0
+                    if (root.has("stage")) 6.0
+                    else if (points.any { it["timeline"]?.asJsonObject?.has("scene") == true }) 5.0
                     else if (points.any { it["timeline"]?.asJsonObject?.has("effects") == true })
                         4.0
                     else if (pan != null) 3.0
@@ -259,6 +266,7 @@ internal object AssetJson {
                     CameraNode(node.point, node.outgoing, t?.cue() ?: Cue())
                 },
                 pan,
+                root.stage(),
             )
         }
 
@@ -274,6 +282,7 @@ internal object AssetJson {
 
     fun readSequence(source: String) =
         read(source, "cinematic") { root ->
+            require(root.has("stage") == (root.integer("version") == 5))
             Cinematic(
                 root.items("shots").map { shot ->
                     val cues = mutableMapOf<Int, Cue>()
@@ -290,7 +299,112 @@ internal object AssetJson {
                             p.readPan()
                         }
                     Shot(shot.string("path"), cues, pan)
-                }
+                },
+                root.stage(),
             )
         }
+
+    // Keep on-disk fields explicit. Reflective construction would bypass validation on native
+    // hosts.
+    private fun <T> array(items: List<T>, write: JsonObject.(T) -> Unit) =
+        JsonArray().apply {
+            items.forEach { item -> add(JsonObject().apply { write(item) }) }
+        }
+
+    private fun keys(values: List<FocusKey>) =
+        array(values) { k ->
+            addProperty("start", k.start)
+            addProperty("target", k.target)
+            addProperty("anchor", k.anchor)
+            add("offset", vector(k.offset))
+            addProperty("transition", k.transition)
+            addProperty("easing", k.easing.name)
+        }
+
+    private fun stageJson(stage: Stage) =
+        JsonObject().apply {
+            add("focus", keys(stage.focus))
+            add(
+                "actors",
+                array(stage.actors) { a ->
+                    addProperty("id", a.id)
+                    addProperty("source", a.source.name)
+                    addProperty("reference", a.reference)
+                    add(
+                        "points",
+                        array(a.points) { p ->
+                            add("position", vector(p.position))
+                            addProperty("yaw", p.yaw)
+                            addProperty("hold", p.hold)
+                            addProperty("speed", p.speed)
+                            addProperty("motion", p.motion.name)
+                            addProperty("cut", p.cut)
+                            p.custom?.let { addProperty("custom", it) }
+                        },
+                    )
+                    add(
+                        "clips",
+                        array(a.clips) { c ->
+                            addProperty("start", c.start)
+                            addProperty("duration", c.duration)
+                            addProperty("clip", c.clip)
+                            addProperty("loop", c.loop)
+                            addProperty("speed", c.speed)
+                            addProperty("blend", c.blend)
+                        },
+                    )
+                    add("gaze", keys(a.gaze))
+                },
+            )
+        }
+
+    private fun JsonObject.keys(key: String) =
+        items(key).map {
+            FocusKey(
+                it["start"].number(),
+                it.string("target"),
+                it.string("anchor"),
+                it["offset"].vector(),
+                it["transition"].number(),
+                Easing.valueOf(it.string("easing")),
+            )
+        }
+
+    private fun JsonObject.stage(): Stage {
+        val value = get("stage")?.asJsonObject ?: return Stage()
+        return Stage(
+                value.items("actors").map { a ->
+                    Actor(
+                        a.string("id"),
+                        a.string("reference"),
+                        a.items("points").map { p ->
+                            Waypoint(
+                                p["position"].vector(),
+                                p["yaw"].number(),
+                                p["hold"].number(),
+                                p["speed"].number(),
+                                Motion.valueOf(p.string("motion")),
+                                p.cut(),
+                                if (p.has("custom")) p.string("custom") else null,
+                            )
+                        },
+                        ActorSource.valueOf(a.string("source")),
+                        a.items("clips").map { c ->
+                            require(c["loop"].asJsonPrimitive.isBoolean)
+                            ClipWindow(
+                                c["start"].number(),
+                                c["duration"].number(),
+                                c.string("clip"),
+                                c["loop"].asBoolean,
+                                c["speed"].number(),
+                                c["blend"].number(),
+                            )
+                        },
+                        a.keys("gaze"),
+                    )
+                },
+                value.keys("focus"),
+            )
+            .also { require(!it.empty) }
+    }
 }

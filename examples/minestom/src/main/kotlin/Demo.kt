@@ -83,6 +83,7 @@ fun main(args: Array<String>) {
     }
     world.viewDistance(7)
     for (x in -8..40) for (z in -8..8) world.loadChunk(x, z).join()
+    buildMarket(world)
     val active = ConcurrentHashMap<Player, Playback>()
     val events = MinecraftServer.getGlobalEventHandler()
     val spawnSlot = java.util.concurrent.atomic.AtomicInteger()
@@ -155,9 +156,32 @@ fun main(args: Array<String>) {
                 p.sendMessage("Your sequence could not be read. Check the asset files.")
                 return
             }
+        if (
+            plan.stage.actors.any {
+                it.source != gg.grounds.cinematic.editor.ActorSource.MODEL ||
+                    it.reference != "guard"
+            }
+        ) {
+            p.sendMessage("Your sequence requires a different actor provider.")
+            return
+        }
         active.computeIfAbsent(p) {
             p.sendActionBar(net.kyori.adventure.text.Component.empty())
             Playback.sequence(plan, Vec.ZERO, p, Window(p), packed)
+                .bindActors(
+                    { role ->
+                        require(
+                            role.source == gg.grounds.cinematic.editor.ActorSource.MODEL &&
+                                role.reference == "guard"
+                        )
+                        MarketGuard(p)
+                    },
+                    { _, _, _ ->
+                        p.position.let {
+                            gg.grounds.cinematic.core.Vec3(it.x(), it.y() + p.eyeHeight, it.z())
+                        }
+                    },
+                )
         }
     }
     sequence.addSyntax(

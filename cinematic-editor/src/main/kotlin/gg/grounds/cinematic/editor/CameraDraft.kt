@@ -24,11 +24,16 @@ constructor(
  * Immutable edit snapshot. Empty and single-node drafts cannot play.
  *
  * @param nodes Up to 128 nodes with distinct adjacent positions.
+ * @property stage Shared actor and tracking definitions.
  * @property pan Optional rotation spanning at most the duration of this draft.
  */
 public class CameraDraft
 @JvmOverloads
-constructor(nodes: List<CameraNode> = emptyList(), val pan: Pan? = null) {
+constructor(
+    nodes: List<CameraNode> = emptyList(),
+    val pan: Pan? = null,
+    val stage: Stage = Stage(),
+) {
     /** Ordered nodes detached from the input list. */
     public val nodes: List<CameraNode> = java.util.Collections.unmodifiableList(nodes.toList())
     /** Reusable motion without events, or null until two nodes exist. */
@@ -45,7 +50,7 @@ constructor(nodes: List<CameraNode> = emptyList(), val pan: Pan? = null) {
     public fun cinematic(pathId: String): Cinematic {
         requireNotNull(path)
         val cues = nodes.indices.filter { nodes[it].cue != Cue() }.associateWith { nodes[it].cue }
-        return Cinematic(listOf(Shot(pathId, cues, pan)))
+        return Cinematic(listOf(Shot(pathId, cues, pan)), stage)
     }
 
     /** Resolves the current draft in memory. Requires two or more nodes. */
@@ -67,7 +72,7 @@ constructor(nodes: List<CameraNode> = emptyList(), val pan: Pan? = null) {
 
     /** Keep key times proportional when a spatial or timing edit changes the total duration. */
     fun withNodes(next: List<CameraNode>): CameraDraft {
-        val edited = CameraDraft(next)
+        val edited = CameraDraft(next, stage = stage)
         if (pan == null || edited.flight == null) return edited
         val before = requireNotNull(flight).duration
         val after = requireNotNull(edited.flight).duration
@@ -80,7 +85,7 @@ constructor(nodes: List<CameraNode> = emptyList(), val pan: Pan? = null) {
                     },
                     pan.easing,
                 )
-        return CameraDraft(next, adjusted)
+        return CameraDraft(next, adjusted, stage)
     }
 
     /** Writes a draft using the earliest schema that supports every selected feature. */
@@ -88,7 +93,7 @@ constructor(nodes: List<CameraNode> = emptyList(), val pan: Pan? = null) {
 
     /** Draft decoding. */
     public companion object {
-        /** Reads draft versions 1–4. Invalid JSON or geometry throws [IllegalArgumentException]. */
+        /** Reads draft versions 1–6. Invalid JSON or geometry throws [IllegalArgumentException]. */
         @JvmStatic public fun fromJson(json: String): CameraDraft = AssetJson.readDraft(json)
     }
 }
@@ -118,7 +123,9 @@ class DraftFiles(private val directory: Path) {
         Files.createDirectories(directory)
         val tmp = Files.createTempFile(directory, "draft-", ".tmp")
         try {
-            Files.writeString(tmp, draft.toJson())
+            val json = draft.toJson()
+            require(json.toByteArray().size <= 262144)
+            Files.writeString(tmp, json)
             Files.move(
                 tmp,
                 target,

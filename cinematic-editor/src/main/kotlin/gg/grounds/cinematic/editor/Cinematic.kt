@@ -65,7 +65,13 @@ constructor(val path: String, cues: Map<Int, Cue> = emptyMap(), val pan: Pan? = 
 }
 
 /** Sequence definition containing 1–128 shots in playback order. */
-class Cinematic(shots: List<Shot>) {
+class Cinematic
+@JvmOverloads
+constructor(
+    shots: List<Shot>,
+    /** Sequence-wide actor tracks. */
+    val stage: Stage = Stage(),
+) {
     /** Snapshot of references and shot-specific presentation. */
     val shots: List<Shot> = Collections.unmodifiableList(shots.toList())
 
@@ -91,7 +97,7 @@ class Cinematic(shots: List<Shot>) {
             }
             path
         }
-        return CompiledCinematic(shots, clips)
+        return CompiledCinematic(shots, clips, stage)
     }
 
     /** Serializes the shots and references without embedding the paths. */
@@ -126,7 +132,12 @@ data class Arrival(
  * in order so the incoming shot can override the outgoing cue.
  */
 class CompiledCinematic
-internal constructor(shots: List<Shot>, private val paths: List<CameraPath>) {
+internal constructor(
+    shots: List<Shot>,
+    private val paths: List<CameraPath>,
+    /** Validated actor tracks. */
+    val stage: Stage,
+) {
     private val pans = shots.map { it.pan }
     private val starts = DoubleArray(paths.size)
     /** Camera time in seconds including the last shake, excluding caption and overlay tails. */
@@ -154,6 +165,7 @@ internal constructor(shots: List<Shot>, private val paths: List<CameraPath>) {
                 offset = end
             }
         }
+        stage.validate(offset)
         scene = SceneTrack(arrivals)
         duration = maxOf(offset, scene.shakeEnd)
     }
@@ -165,25 +177,24 @@ internal constructor(shots: List<Shot>, private val paths: List<CameraPath>) {
      * Samples with a viewer-specific [aim] using global elapsed seconds. The recorded pan uses
      * shot-local time.
      */
-    fun sample(seconds: Double, aim: Aim?): Pose {
+    fun sample(seconds: Double, aim: Aim?): Pose = sample(seconds, aim, null)
+
+    /** Apply authored tracking before shake. A supplied viewer aim overrides authored focus. */
+    fun sample(seconds: Double, aim: Aim?, lookup: AnchorLookup?): Pose {
         require(seconds.isFinite())
         // At a shared boundary the incoming shot owns the pose. The timeline still delivers
         // both arrivals so the outgoing shot cannot lose its final cue.
         val found = starts.binarySearch(seconds)
         val index = if (found >= 0) found else (found.inv() - 1).coerceAtLeast(0)
         val pan = pans[index]
-        val focus =
-            if (aim == null) pan
-            else
-                Aim { local, position ->
-                    aim.target(seconds.coerceIn(0.0, duration), position)?.takeUnless {
-                        it == position
-                    } ?: pan?.target(local, position)
-                }
-        return scene.shake(
-            paths[index].flight.sample(seconds - starts[index], focus),
-            seconds.coerceIn(0.0, duration),
-        )
+        val time = seconds.coerceIn(0.0, duration)
+        val recorded = paths[index].flight.sample(seconds - starts[index], pan)
+        val tracked = stage.look("camera", time, recorded, lookup)
+        val target = aim?.target(time, tracked.position)
+        val pose =
+            if (target == null || distance(target, tracked.position) <= 1e-9) tracked
+            else Pose(tracked.position, target)
+        return scene.shake(pose, time)
     }
 
     /** Creates an independent event cursor. Use one per viewer and playback. */

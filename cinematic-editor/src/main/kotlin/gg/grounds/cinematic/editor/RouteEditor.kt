@@ -48,6 +48,40 @@ open class RouteEditor(private val files: DraftFiles) {
         visible = true
     }
 
+    /** Replace the complete cast and camera targets as one reversible edit. */
+    fun setStage(stage: Stage) {
+        val focus = selected
+        replace(CameraDraft(draft.nodes, draft.pan, stage))
+        selected = focus
+    }
+
+    /**
+     * Rename a role and all camera and head references atomically, preserving clip and path timing.
+     */
+    fun renameActor(id: String, next: String) {
+        val stage = draft.stage
+        require(stage.actors.any { it.id == id })
+        if (id == next) return
+        fun rename(keys: List<FocusKey>) = keys.map {
+            if (it.target == id) it.copy(target = next) else it
+        }
+        setStage(
+            Stage(
+                stage.actors.map { a ->
+                    Actor(
+                        if (a.id == id) next else a.id,
+                        a.reference,
+                        a.points,
+                        a.source,
+                        a.clips,
+                        rename(a.gaze),
+                    )
+                },
+                rename(stage.focus),
+            )
+        )
+    }
+
     /** Assign one fixed target to a zero-based inclusive range in a single undo step. */
     fun aim(range: IntRange, target: Vec3) {
         require(!range.isEmpty() && range.first >= 0 && range.last < draft.nodes.size)
@@ -84,7 +118,7 @@ open class RouteEditor(private val files: DraftFiles) {
     fun setPan(pan: Pan?) {
         if (pan?.keys == draft.pan?.keys && pan?.easing == draft.pan?.easing) return
         val focus = selected
-        replace(CameraDraft(draft.nodes, pan))
+        replace(CameraDraft(draft.nodes, pan, draft.stage))
         selected = focus
     }
 
