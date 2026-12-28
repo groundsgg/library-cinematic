@@ -4,6 +4,8 @@ An MIT-licensed camera library for JVM 25. Use the Kotlin core from Java or Kotl
 
 Run `./gradlew test`, `./gradlew spotlessApply` and `./gradlew build` from the repository root.
 
+Start with the [Java example](#use-from-a-standalone-java-project) for a server-free integration, the [Minestom demo](#local-minestom-camera-demo) for an in-game preview or the [JSON format reference](docs/formats.md) to generate and validate assets.
+
 ## Sampling a flight
 
 ```kotlin
@@ -45,7 +47,7 @@ Yaw and pitch use degrees. Zero faces +Z, positive yaw turns toward −X and pos
 
 For Minestom, set `playback.aim = moving` for one viewer. Supply target positions relative to the playback anchor. Return `null` if the subject disappears. The camera then uses the shot's pan or the path's original look target. Live tracking uses elapsed time across the whole sequence. Each recorded pan starts on its own shot clock.
 
-Try `/sequence pan` in the Minestom demo. The [example shot](examples/cinematics/sequences/pan.json) turns for two seconds at rest, then the [path](examples/cinematics/paths/terrace.json) accelerates and brakes smoothly. Sequences with pans use version 2. Each pan accepts 1–128 strictly increasing key times from zero through the shot duration. Sequences without pans still export as version 1. Live targets are supplied by the host at runtime.
+Try `/sequence pan` in the Minestom demo. The [example shot](examples/cinematics/sequences/pan.json) turns for two seconds at rest, then the [path](examples/cinematics/paths/terrace.json) accelerates and brakes smoothly. A pan raises the sequence version to at least 2. Each pan accepts 1–128 strictly increasing key times from zero through the shot duration. Custom effect settings take precedence and produce sequence version 3. Live targets are supplied by the host at runtime.
 
 ### Recording a pan in the editor
 
@@ -53,7 +55,7 @@ Add two camera points, face the starting direction and run `/cine pan 0`. Turn t
 
 The Minestom demo plays the draft with `/cine play`. When embedding `CameraEditor`, set `previewDraft` to render the full draft using `Playback.sequence(draft.compile(), ...)`. The original flight callback receives only the path.
 
-Pan times scale proportionally when a route edit changes total duration. Removing all but one camera point clears the pan. Drafts with pans use version 3. Export keeps the pan in the sequence and leaves the path reusable.
+Pan times scale proportionally when a route edit changes total duration. Removing all but one camera point clears the pan. Drafts with pans use version 3, or version 4 when they also contain custom effect settings. Export keeps the pan in the sequence and leaves the path reusable.
 
 ### Preview controls for host applications
 
@@ -130,7 +132,7 @@ Double-tap Jump to fly in the demo. Look toward your subject, run `/cine add`, m
 | `/cine save tower`, `/cine load tower` | Write or replace your local file, or open it in the editor.          |
 | `/cine clear`, `/cine undo`            | Clear the draft or toggle the last change. Undo also covers loading. |
 
-Files live under `cinematics/<player-uuid>/<name>.json` relative to the server working directory. Names use 1–48 lowercase ASCII letters, digits, underscores or hyphens. Use `CameraDraft.fromJson` and `toJson` for version 1. Each point has absolute XYZ arrays for `position` and `lookAt`, a `holdSeconds` value, and outgoing `speed` and `easing` (`CONSTANT` or `SMOOTHSTEP`). A single point can be saved. Playback needs at least two.
+Files live under `cinematics/<player-uuid>/<name>.json` relative to the server working directory. Names use 1–48 lowercase ASCII letters, digits, underscores or hyphens. Use `CameraDraft.fromJson` and `toJson` for editable drafts. Each point has absolute XYZ arrays for `position` and `lookAt`, a `holdSeconds` value, and outgoing `speed` and `easing` (`CONSTANT` or `SMOOTHSTEP`). A single point can be saved. Playback needs at least two.
 
 The demo works best near spawn or along the positive X axis within the preloaded corridor. The editor accepts up to 128 points, 3200 blocks and 8192 path vertices. It keeps up to 384 nearby displays within 48 blocks. To embed it, register `CameraEditor`, provide your own permission and playback callbacks, forward `PlayerPacketEvent` to `packet` and `PlayerCustomClickEvent` to `click`, call `tick(player)` on player ticks and `forget(player)` on departure. Scope the directory to a single world. This local file store runs synchronously and assumes trusted builders.
 
@@ -190,11 +192,11 @@ Minestom applies static keys first, then bloom, vignette, letterbox and fade. Th
 
 The `cinematic-editor` module exposes `CameraDraft`, `RouteEditor`, `DraftFiles` and `routeGeometry` in `gg.grounds.cinematic.editor`. It depends on the core and Gson. It has no Minecraft server or Grounds service dependencies. Java callers should import the editor package and recompile. The Minestom package retains Kotlin aliases for `CameraDraft` and `CameraNode`.
 
-Use `CameraDraft.fromJson(json)` to read version 1 and 2 documents. The resulting `flight` can be sampled directly when the route has at least two points. Call `routeGeometry(draft, selected)` with a zero-based point index or `null` for the overview. Each beam describes two absolute endpoints, width and tint. Labels carry a role, point number and timing. Hosts handle language, visibility, permissions and entity lifetime.
+Use `CameraDraft.fromJson(json)` for [draft versions 1–4](docs/formats.md). With at least two points, use `draft.flight` for motion alone or `draft.compile()` for the pan and event timeline as well. Call `routeGeometry(draft, selected)` with a zero-based point index or `null` for the overview. Each beam describes two absolute endpoints, width and tint. Labels carry a role, point number and timing. Hosts handle language, visibility, permissions and entity lifetime.
 
 ### Point timeline
 
-A `CameraNode` stores its cue and outgoing leg. Routes without events or hard cuts keep the version 1 schema. Version 2 adds a `timeline` object to each point with non-default settings. Points may omit the entire object. When present it has these fields.
+A `CameraNode` stores its cue and outgoing leg. Routes without events, hard cuts or pans keep the version 1 schema. Version 2 adds a `timeline` object to each point with non-default settings. Points may omit the entire object. When present it has the following required fields. Version 4 also accepts [effect settings](#layering-effects).
 
 ```json
 {
