@@ -14,6 +14,33 @@ class EditorTest {
     }
 
     @Test
+    fun sharedTargetIsAtomicAndSurvivesPlaybackAndStorage() {
+        for (i in 0..3) edit("add", i.toDouble())
+        edit("hold 2 1")
+        edit("select 2")
+        val before = session.draft
+        val target = Vec3(4.0, 2.0, 1.0)
+        session.aim(1..2, target)
+        val after = session.draft
+        assertEquals(1, session.selected)
+        assertEquals(before.nodes.first(), after.nodes.first())
+        assertEquals(before.nodes.last(), after.nodes.last())
+        val flight = requireNotNull(after.flight)
+        assertEquals(before.flight!!.duration, flight.duration)
+        assertEquals(target, flight.sample(flight.arrivals[2] - 0.1).lookAt)
+        assertEquals(after.nodes, CameraDraft.fromJson(after.toJson()).nodes)
+        for (range in listOf(2..1, -1..1, 0..4, 0..3)) {
+            assertFailsWith<IllegalArgumentException> {
+                session.aim(range, before.nodes.last().point.position)
+            }
+            assertSame(after, session.draft)
+        }
+        session.aim(1..2, target)
+        edit("undo")
+        assertEquals(before.nodes, session.draft.nodes)
+    }
+
+    @Test
     fun timingAndPoseSurviveRoundTrip() {
         edit("add")
         edit("add", 10.0)

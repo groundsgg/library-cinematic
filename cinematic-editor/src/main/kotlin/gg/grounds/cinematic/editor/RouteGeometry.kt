@@ -75,7 +75,7 @@ private fun MutableList<RoutePart>.focus(point: Vec, target: Vec) {
         0.060,
         gold,
     )
-    cube(target, 0.19, gold)
+    cube(target, 0.32, gold)
     add(Label(target, Kind.TARGET))
 }
 

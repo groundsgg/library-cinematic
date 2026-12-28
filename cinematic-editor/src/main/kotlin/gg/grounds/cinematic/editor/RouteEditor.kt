@@ -39,6 +39,20 @@ open class RouteEditor(private val files: DraftFiles) {
         visible = true
     }
 
+    /** Assign one fixed target to a zero-based inclusive range in a single undo step. */
+    fun aim(range: IntRange, target: Vec3) {
+        require(!range.isEmpty() && range.first >= 0 && range.last < draft.nodes.size)
+        val nodes = draft.nodes.toMutableList()
+        for (i in range) {
+            val node = nodes[i]
+            nodes[i] = node.copy(point = node.point.copy(lookAt = target))
+        }
+        if (nodes == draft.nodes) return
+        val focus = selected
+        replace(CameraDraft(nodes))
+        selected = focus
+    }
+
     fun properties(index: Int, speed: Double, hold: Double, easing: Easing) {
         val nodes = draft.nodes.toMutableList()
         val node = requireNotNull(nodes.getOrNull(index))
