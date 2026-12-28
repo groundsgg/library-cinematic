@@ -7,7 +7,7 @@ import net.kyori.adventure.text.Component
 import net.minestom.server.entity.Player
 
 internal class SequenceCamera(private val player: Player, private val camera: DisplayCamera) :
-    CameraView by camera, CueOutput {
+    BoundCameraView by camera, CueOutput {
     private var captioned = false
     private val sounds = mutableSetOf<Sound>()
 

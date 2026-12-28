@@ -6,13 +6,15 @@ import gg.grounds.cinematic.editor.CompiledCinematic
 import gg.grounds.cinematic.editor.CueTrack
 import gg.grounds.cinematic.editor.Timeline
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionStage
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.coordinate.Vec
 import net.minestom.server.entity.*
 import net.minestom.server.network.packet.server.play.*
 import net.minestom.server.network.packet.server.play.data.PositionPath
 
-/** Terminal outcome of one playback. The first outcome wins. */
+/** Outcome of one playback. Cleanup failures produce FAILED. */
 public enum class Result {
     /** The camera and final cues have finished. */
     COMPLETED,
@@ -42,6 +44,12 @@ public interface CameraView : AutoCloseable {
 
     /** Update time-based effects at the current position in seconds. */
     public fun advance(seconds: Double) {}
+}
+
+/** Optional connection guard checked on every tick, including preparation and pauses. */
+public interface BoundCameraView : CameraView {
+    /** False once the original viewer disconnects or changes worlds. */
+    public fun attached(): Boolean
 }
 
 /** Single-use playback, driven from the player's tick. Supply monotonic nanoseconds. */
@@ -110,8 +118,60 @@ private constructor(
     public var aim: Aim? = null
 
     private var requested: Long? = null
-    private var started: Long? = null
-    /** Null until termination. Set before the view is released. */
+    private var shown = false
+    private var previous: Long? = null
+    private var origin = 0L
+    private var offset = 0.0
+    private val finished = CompletableFuture<Result>()
+
+    /**
+     * Resolves once after cleanup, including on failure. Register callbacks on the owner thread.
+     */
+    public val completion: CompletionStage<Result> = finished.minimalCompletionStage()
+
+    /** Current sequence time in seconds. Includes time allowed for final captions and effects. */
+    public var seconds: Double = 0.0
+        private set
+
+    /** Positive finite clock multiplier applied to future tick intervals. One means real time. */
+    public var speed: Double = 1.0
+        set(value) {
+            require(value.isFinite() && value > 0.0)
+            if (value != field && result == null && shown) {
+                guarded { cues?.freeze(seconds) }
+                previous?.let { origin = it }
+                offset = seconds
+            }
+            field = value
+        }
+
+    /** Whether the last displayed frame is held. */
+    public var paused: Boolean = false
+        private set
+
+    /** Request the first frame at monotonic nanoseconds [now]. Later calls have no effect. */
+    public fun start(now: Long) {
+        if (requested == null) tick(now)
+    }
+
+    /** Hold the displayed frame. Preparation can still finish or time out. */
+    public fun pause() {
+        if (paused || result != null) return
+        paused = true
+        if (shown) guarded { cues?.freeze(seconds) }
+    }
+
+    /** Resume from this frame. The first subsequent tick establishes the new time origin. */
+    public fun resume() {
+        if (!paused || result != null) return
+        paused = false
+        previous = null
+    }
+
+    /** Release the view with [Result.INTERRUPTED], including during preparation. */
+    public fun stop(): Unit = close()
+
+    /** Null until termination. Use [completion] to observe the final outcome after cleanup. */
     public var result: Result? = null
         private set
 
@@ -121,9 +181,12 @@ private constructor(
      */
     public fun tick(now: Long) {
         if (result != null) return
-        try {
-            val start = started
-            if (start == null) {
+        guarded {
+            if (view is BoundCameraView && !view.attached()) {
+                stop()
+                return
+            }
+            if (!shown) {
                 val first = requested ?: now.also { requested = it }
                 if (now - first >= 5_000_000_000L) {
                     finish(Result.FAILED)
@@ -132,23 +195,48 @@ private constructor(
                 val pos = position(0.0)
                 if (!view.prepare(pos)) return
                 view.show(pos)
-                started = now
-                cues?.advance(0.0)
+                shown = true
+                origin = now
+                previous = now
+                cues?.advance(0.0, paused || speed != 1.0)
                 timeline?.advanceTo(0.0, onArrival)
             } else {
-                val elapsed = (now - start) / 1e9
-                var cut = cues?.advance(elapsed) ?: false
+                if (paused) return
+                val last = previous
+                previous = now
+                if (last == null) {
+                    origin = now
+                    offset = seconds
+                    return
+                }
+                // Sample from a fixed origin until the rate changes. Adding fractional tick
+                // lengths repeatedly can put the clock just short of an exact cue boundary.
+                require(now - last >= 0) { "Playback clock moved backwards" }
+                val elapsed = offset + ((now - origin) / 1e9) * speed
+                require(elapsed.isFinite())
+                seconds = elapsed
+                var cut = cues?.advance(elapsed, speed != 1.0) ?: false
                 timeline?.advanceTo(elapsed) {
                     cut = cut || it.cut
-                    onArrival(it)
+                    if (result == null) onArrival(it)
                 }
                 if (result != null) return
                 if (cut) view.cut(position(elapsed)) else view.move(position(elapsed))
                 view.advance(elapsed.coerceIn(0.0, duration))
                 if (cues?.finished(elapsed) ?: (elapsed >= duration)) finish(Result.COMPLETED)
             }
+        }
+    }
+
+    private inline fun guarded(action: () -> Unit) {
+        try {
+            action()
         } catch (e: Exception) {
-            finish(Result.FAILED)
+            try {
+                finish(Result.FAILED)
+            } catch (cleanup: Exception) {
+                if (cleanup !== e) e.addSuppressed(cleanup)
+            }
             throw e
         }
     }
@@ -164,7 +252,15 @@ private constructor(
     private fun finish(reason: Result) {
         if (result != null) return
         result = reason
-        view.close()
+        paused = false
+        try {
+            view.close()
+        } catch (failure: Exception) {
+            result = Result.FAILED
+            throw failure
+        } finally {
+            finished.complete(checkNotNull(result))
+        }
     }
 
     /** End immediately with [Result.SKIPPED] without firing remaining cues. */
@@ -182,7 +278,12 @@ constructor(
     private val terrain: Terrain,
     private val presentation: Presentation = Presentation(),
     private val timeline: EffectTimeline? = null,
-) : CameraView {
+) : BoundCameraView {
+    private val world = player.instance
+
+    /** Check connection and instance identity before using the original terrain provider. */
+    override fun attached(): Boolean = player.isOnline && world != null && player.instance === world
+
     /** Host-owned chunk visibility for one viewer. Release any retained chunks on close. */
     public interface Terrain : AutoCloseable {
         /** True when the viewer can see terrain at the given world position. */

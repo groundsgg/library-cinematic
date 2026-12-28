@@ -197,4 +197,22 @@ class CueTrackTest : CueOutput {
             CameraDraft.fromJson(draft.toJson().replace("1500", "1500.5"))
         }
     }
+
+    @Test
+    fun slowPlaybackUsesClockedRampsAndNeverRepeatsAudioAfterPause() {
+        val plan = plan()
+        val run = Playback.withCues(plan, Vec.ZERO, PlaybackTest.View(), CueTrack(plan, this, true))
+        run.speed = 0.5
+        run.start(0)
+        run.tick(650_000_000)
+        assertEquals(listOf("warm", "letterbox_10"), passes.last())
+        run.pause()
+        run.tick(5_000_000_000)
+        run.resume()
+        run.tick(6_000_000_000)
+        run.tick(7_350_000_000)
+        assertEquals(2, sounds.size)
+        assertTrue(passes.flatten().none { it == "bars_in" || it == "fade_out" })
+        run.stop()
+    }
 }

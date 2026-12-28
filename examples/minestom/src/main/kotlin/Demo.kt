@@ -174,6 +174,12 @@ fun main(args: Array<String>) {
     command("shortflight") { start(it, false) }
     for (effect in listOf("vignette", "noir", "warm")) command(effect) { start(it, false, effect) }
     command("longflight") { start(it, true) }
+    command("pause") { active[it]?.pause() }
+    command("resume") { active[it]?.resume() }
+    command("slow") { active[it]?.speed = 0.5 }
+    command("normal") { active[it]?.speed = 1.0 }
+    command("fast") { active[it]?.speed = 2.0 }
+    command("stopflight") { active.remove(it)?.stop() }
     command("skip") { active.remove(it)?.skip() }
     events.addListener(PlayerInputEvent::class.java) {
         if (it.hasPressedShiftKey()) active.remove(it.player)?.skip()

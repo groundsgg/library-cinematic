@@ -41,9 +41,14 @@ public final class Consumer implements CameraView {
       Pose end = plan.sample(plan.getDuration());
       var view = new Consumer();
       try (var playback = new Playback(plan, Vec.ZERO, view)) {
+        playback.start(0);
+        playback.pause();
+        playback.resume();
         playback.tick(0);
+        playback.setSpeed(2.0);
         playback.tick((long) Math.ceil(plan.getDuration() * 1e9) + 1);
-        if (playback.getResult() != Result.COMPLETED || view.last.x() != end.getPosition().getX()) {
+        if (playback.getCompletion().toCompletableFuture().getNow(null) != Result.COMPLETED
+            || view.last.x() != end.getPosition().getX()) {
           throw new AssertionError(id);
         }
       }

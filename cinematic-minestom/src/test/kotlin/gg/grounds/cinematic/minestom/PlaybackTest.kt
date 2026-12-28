@@ -106,4 +106,93 @@ class PlaybackTest {
         next.skip()
         assertEquals(1, second.closes)
     }
+
+    @Test
+    fun clocksAreIndependentAndRateChangesOnlyAffectFutureTicks() {
+        val other = Playback(flight, Vec.ZERO, View())
+        playback.start(0)
+        playback.start(100)
+        other.start(0)
+        playback.speed = 0.5
+        playback.tick(500_000_000)
+        assertEquals(0.25, playback.seconds)
+        playback.pause()
+        playback.tick(4_000_000_000)
+        other.tick(4_000_000_000)
+        assertEquals(Result.COMPLETED, other.result)
+        assertEquals(2, view.frames.size)
+        playback.resume()
+        playback.tick(5_000_000_000)
+        playback.speed = 2.0
+        playback.tick(5_250_000_000)
+        assertEquals(0.75, playback.seconds)
+        assertEquals(13.75, view.frames.last().x())
+        playback.tick(5_375_000_000)
+        assertEquals(Result.COMPLETED, playback.completion.toCompletableFuture().join())
+    }
+
+    @Test
+    fun stopNotifiesOnceAfterCleanupEvenWithFailingListener() {
+        val events = mutableListOf<Pair<Result, Int>>()
+        playback.completion.thenAccept { error("listener") }
+        playback.completion.thenAccept { events.add(it to view.closes) }
+        playback.pause()
+        playback.start(0)
+        playback.stop()
+        playback.skip()
+        playback.close()
+        assertEquals(listOf(Result.INTERRUPTED to 1), events)
+        assertFalse(playback.paused)
+    }
+
+    @Test
+    fun failedCleanupReportsFailureAndPreservesOriginalError() {
+        val broken =
+            object : CameraView by view {
+                override fun close() = error("cleanup")
+
+                override fun move(position: Pos) = error("move")
+            }
+        val run = Playback(flight, Vec.ZERO, broken)
+        run.start(1)
+        val exception = assertFailsWith<IllegalStateException> { run.tick(2) }
+        assertEquals("move", exception.message)
+        assertEquals("cleanup", exception.suppressed.single().message)
+        assertEquals(Result.FAILED, run.completion.toCompletableFuture().join())
+    }
+
+    @Test
+    fun invalidSpeedCannotDamageTheClock() {
+        for (rate in listOf(0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY)) assertFailsWith<
+            IllegalArgumentException
+        > {
+            playback.speed = rate
+        }
+        assertEquals(1.0, playback.speed)
+    }
+
+    @Test
+    fun lostWorldWhilePausedStillReleasesView() {
+        var sameWorld = true
+        val bound =
+            object : BoundCameraView, CameraView by view {
+                override fun attached() = sameWorld
+            }
+        val run = Playback(flight, Vec.ZERO, bound)
+        run.start(0)
+        run.pause()
+        sameWorld = false
+        run.tick(100)
+        assertEquals(Result.INTERRUPTED, run.result)
+        assertEquals(1, view.closes)
+        assertEquals(1, view.frames.size)
+    }
+
+    @Test
+    fun exactFinalTickDoesNotDependOnNumberOfPreviousFrames() {
+        playback.start(0)
+        for (frame in 1..1000) playback.tick(frame * 1_000_000L)
+        assertEquals(1.0, playback.seconds)
+        assertEquals(Result.COMPLETED, playback.result)
+    }
 }

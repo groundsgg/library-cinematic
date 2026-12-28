@@ -105,12 +105,15 @@ class CueTrack(
      *
      * @return Whether the host should disable camera interpolation for this frame.
      */
-    fun advance(time: Double): Boolean {
-        consume(time, false)
+    fun advance(time: Double): Boolean = advance(time, false)
+
+    /** Use [manualClock] for new ramps when the viewer clock differs from real time. */
+    fun advance(time: Double, manualClock: Boolean): Boolean {
+        consume(time, false, manualClock)
         return time < snapUntil
     }
 
-    private fun consume(time: Double, seeking: Boolean) {
+    private fun consume(time: Double, seeking: Boolean, manualClock: Boolean = false) {
         timeline.advanceTo(time) { arrival ->
             val cue = arrival.cue
             val at = if (seeking) arrival.seconds else time
@@ -145,9 +148,11 @@ class CueTrack(
             when (cue.transition) {
                 Transition.NONE -> Unit
                 Transition.FADE_IN,
-                Transition.FADE_OUT -> fade = Ramp(cue.transition, at, seeking, cue.effects)
+                Transition.FADE_OUT ->
+                    fade = Ramp(cue.transition, at, seeking || manualClock, cue.effects)
                 Transition.BARS_IN,
-                Transition.BARS_OUT -> bars = Ramp(cue.transition, at, seeking, cue.effects)
+                Transition.BARS_OUT ->
+                    bars = Ramp(cue.transition, at, seeking || manualClock, cue.effects)
             }
             if (cue.transition != Transition.NONE)
                 end = maxOf(end, at + cue.effects.durationMs / 1000.0 + 0.2)
