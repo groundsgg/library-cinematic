@@ -13,6 +13,6 @@ Build with JDK 25 and run the [Minestom demo](examples/minestom).
 
 Connect a Java Edition 26.4.1 client to `127.0.0.1:25589` and try `/sequence reprise`. Press Shift to stop.
 
-[Library and Java example](https://github.com/groundsgg/docs/blob/5622bf5bc3c82d97dbd4c70d631e4cb3c0f19340/reference/libraries/cinematic/index.mdx) · [Minestom guide](https://github.com/groundsgg/docs/blob/5622bf5bc3c82d97dbd4c70d631e4cb3c0f19340/reference/libraries/cinematic/minestom.mdx) · [JSON formats](https://github.com/groundsgg/docs/blob/5622bf5bc3c82d97dbd4c70d631e4cb3c0f19340/reference/libraries/cinematic/formats.mdx)
+[Library and Java example](https://github.com/groundsgg/docs/blob/d3fd0971039a68dc94198beb4769b0608b9d4abb/reference/libraries/cinematic/index.mdx) · [Minestom guide](https://github.com/groundsgg/docs/blob/d3fd0971039a68dc94198beb4769b0608b9d4abb/reference/libraries/cinematic/minestom.mdx) · [JSON formats](https://github.com/groundsgg/docs/blob/d3fd0971039a68dc94198beb4769b0608b9d4abb/reference/libraries/cinematic/formats.mdx)
 
 [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE) · [Third-party notices](NOTICE)
