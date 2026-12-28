@@ -49,7 +49,27 @@ open class RouteEditor(private val files: DraftFiles) {
         }
         if (nodes == draft.nodes) return
         val focus = selected
-        replace(CameraDraft(nodes))
+        replace(draft.withNodes(nodes))
+        selected = focus
+    }
+
+    fun recordPan(key: PanKey, easing: Easing = draft.pan?.easing ?: Easing.SMOOTHSTEP) {
+        val keys = draft.pan?.keys.orEmpty().filterNot { it.seconds == key.seconds }
+        setPan(Pan((keys + key).sortedBy { it.seconds }, easing))
+    }
+
+    fun removePanKey(index: Int) {
+        val pan = requireNotNull(draft.pan)
+        require(index in pan.keys.indices)
+        val keys = pan.keys.toMutableList()
+        keys.removeAt(index)
+        setPan(if (keys.isEmpty()) null else Pan(keys, pan.easing))
+    }
+
+    fun setPan(pan: Pan?) {
+        if (pan?.keys == draft.pan?.keys && pan?.easing == draft.pan?.easing) return
+        val focus = selected
+        replace(CameraDraft(draft.nodes, pan))
         selected = focus
     }
 
@@ -59,7 +79,7 @@ open class RouteEditor(private val files: DraftFiles) {
         val next = node.copy(cue = cue, outgoing = node.outgoing.copy(cut = cut))
         if (next != node) {
             nodes[index] = next
-            replace(CameraDraft(nodes))
+            replace(draft.withNodes(nodes))
         }
         selected = index
     }
@@ -78,7 +98,7 @@ open class RouteEditor(private val files: DraftFiles) {
                         cut = cut ?: node.outgoing.cut,
                     ),
             )
-        if (nodes != draft.nodes) replace(CameraDraft(nodes))
+        if (nodes != draft.nodes) replace(draft.withNodes(nodes))
         selected = index
     }
 
@@ -97,6 +117,43 @@ open class RouteEditor(private val files: DraftFiles) {
             return number - 1
         }
         when (op) {
+            "pan" -> {
+                val duration = requireNotNull(draft.flight) { "Add at least two points." }.duration
+                when (args.getOrNull(1)) {
+                    "clear" -> {
+                        arity(1)
+                        setPan(null)
+                    }
+                    "remove" -> {
+                        arity(2)
+                        removePanKey(args[2].toInt() - 1)
+                    }
+                    else -> {
+                        require(args.size in 2..3)
+                        val seconds =
+                            if (args[1] == "end") duration else args[1].replace(',', '.').toDouble()
+                        require(seconds in 0.0..duration) { "Choose a time within your flight." }
+                        val easing =
+                            args.getOrNull(2)?.let { Easing.valueOf(it.uppercase()) }
+                                ?: draft.pan?.easing
+                                ?: Easing.SMOOTHSTEP
+                        val point = capture()
+                        val x = point.lookAt.x - point.position.x
+                        val y = point.lookAt.y - point.position.y
+                        val z = point.lookAt.z - point.position.z
+                        recordPan(
+                            PanKey(
+                                seconds,
+                                Math.toDegrees(kotlin.math.atan2(-x, z)),
+                                Math.toDegrees(kotlin.math.atan2(-y, Math.hypot(x, z))),
+                            ),
+                            easing,
+                        )
+                    }
+                }
+                val count = draft.pan?.keys?.size ?: 0
+                return if (count == 1) "Your pan · 1 key" else "Your pan · $count keys"
+            }
             "select" -> {
                 arity(1)
                 val number = index() + 1
@@ -194,7 +251,7 @@ open class RouteEditor(private val files: DraftFiles) {
                 }
                 val focus =
                     if (op in listOf("move", "target", "speed", "ease", "hold")) index() else null
-                replace(CameraDraft(nodes))
+                replace(draft.withNodes(nodes))
                 selected = focus
             }
         }

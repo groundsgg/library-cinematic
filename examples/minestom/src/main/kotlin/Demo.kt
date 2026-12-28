@@ -125,6 +125,11 @@ fun main(args: Array<String>) {
                 Playback(flight, Vec.ZERO, DisplayCamera(player, Window(player)))
             }
         }
+    editor.previewDraft = { player, draft ->
+        active.computeIfAbsent(player) {
+            Playback.sequence(draft.compile(), Vec.ZERO, player, Window(player))
+        }
+    }
     MinecraftServer.getCommandManager().register(editor)
     events.addListener(PlayerPacketEvent::class.java, editor::packet)
     events.addListener(PlayerCustomClickEvent::class.java, editor::click)

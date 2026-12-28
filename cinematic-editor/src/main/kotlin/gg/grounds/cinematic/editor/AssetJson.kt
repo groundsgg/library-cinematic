@@ -7,11 +7,18 @@ import gg.grounds.cinematic.core.*
 internal object AssetJson {
     private val json = GsonBuilder().setStrictness(Strictness.STRICT).setPrettyPrinting().create()
 
-    private fun document(type: String?, version: Int, key: String, items: List<JsonObject>) =
+    private fun document(
+        type: String?,
+        version: Int,
+        key: String,
+        items: List<JsonObject>,
+        pan: Pan? = null,
+    ) =
         json.toJson(
             JsonObject().apply {
                 if (type != null) addProperty("type", type)
                 addProperty("version", version)
+                pan?.let { add("pan", panJson(it)) }
                 add(key, JsonArray().apply { items.forEach { add(it) } })
             }
         )
@@ -40,6 +47,33 @@ internal object AssetJson {
             addProperty("transition", cue.transition.name)
         }
 
+    private fun panJson(pan: Pan) =
+        JsonObject().apply {
+            addProperty("easing", pan.easing.name)
+            add(
+                "keys",
+                JsonArray().apply {
+                    pan.keys.forEach { key ->
+                        add(
+                            JsonObject().apply {
+                                addProperty("seconds", key.seconds)
+                                addProperty("yaw", key.yaw)
+                                addProperty("pitch", key.pitch)
+                            }
+                        )
+                    }
+                },
+            )
+        }
+
+    private fun JsonObject.readPan() =
+        Pan(
+            items("keys").map {
+                PanKey(it["seconds"].number(), it["yaw"].number(), it["pitch"].number())
+            },
+            Easing.valueOf(string("easing")),
+        )
+
     fun draft(draft: CameraDraft): String {
         val points =
             draft.nodes.map { node ->
@@ -51,7 +85,13 @@ internal object AssetJson {
                         )
                 }
             }
-        return document(null, if (points.any { it.has("timeline") }) 2 else 1, "points", points)
+        return document(
+            null,
+            if (draft.pan != null) 3 else if (points.any { it.has("timeline") }) 2 else 1,
+            "points",
+            points,
+            draft.pan,
+        )
     }
 
     fun path(path: CameraPath) =
@@ -70,28 +110,7 @@ internal object AssetJson {
             sequence.shots.map { shot ->
                 JsonObject().apply {
                     addProperty("path", shot.path)
-                    shot.pan?.let { pan ->
-                        add(
-                            "pan",
-                            JsonObject().apply {
-                                addProperty("easing", pan.easing.name)
-                                add(
-                                    "keys",
-                                    JsonArray().apply {
-                                        pan.keys.forEach { key ->
-                                            add(
-                                                JsonObject().apply {
-                                                    addProperty("seconds", key.seconds)
-                                                    addProperty("yaw", key.yaw)
-                                                    addProperty("pitch", key.pitch)
-                                                }
-                                            )
-                                        }
-                                    },
-                                )
-                            },
-                        )
-                    }
+                    shot.pan?.let { add("pan", panJson(it)) }
                     add(
                         "cues",
                         JsonArray().apply {
@@ -165,13 +184,18 @@ internal object AssetJson {
     fun readDraft(source: String) =
         read(source, null) { root ->
             val points = root.items("points")
-            require(root["version"].number() == if (points.any { it.has("timeline") }) 2.0 else 1.0)
+            val pan = root["pan"]?.asJsonObject?.readPan()
+            require(
+                root["version"].number() ==
+                    if (pan != null) 3.0 else if (points.any { it.has("timeline") }) 2.0 else 1.0
+            )
             CameraDraft(
                 points.map { p ->
                     val t = p["timeline"]?.asJsonObject
                     val node = p.motion(t?.cut() ?: false)
                     CameraNode(node.point, node.outgoing, t?.cue() ?: Cue())
-                }
+                },
+                pan,
             )
         }
 
@@ -198,16 +222,7 @@ internal object AssetJson {
                     val pan =
                         shot["pan"]?.asJsonObject?.let { p ->
                             require(root["version"].number() == 2.0)
-                            Pan(
-                                p.items("keys").map { key ->
-                                    PanKey(
-                                        key["seconds"].number(),
-                                        key["yaw"].number(),
-                                        key["pitch"].number(),
-                                    )
-                                },
-                                Easing.valueOf(p.string("easing")),
-                            )
+                            p.readPan()
                         }
                     Shot(shot.string("path"), cues, pan)
                 }

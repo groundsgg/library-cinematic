@@ -47,6 +47,14 @@ For Minestom, set `playback.aim = moving` for one viewer. Supply target position
 
 Try `/sequence pan` in the Minestom demo. The [example shot](examples/cinematics/sequences/pan.json) turns for two seconds at rest, then the [path](examples/cinematics/paths/terrace.json) accelerates and brakes smoothly. Sequences with pans use version 2. Each pan accepts 1–128 strictly increasing key times from zero through the shot duration. Sequences without pans still export as version 1. Live targets are supplied by the host at runtime.
 
+### Recording a pan in the editor
+
+Add two camera points, face the starting direction and run `/cine pan 0`. Turn toward the final direction and run `/cine pan end`. Use `/cine pan 1.5` for an intermediate key. Recording at an existing time replaces that key. The optional final argument `constant` or `smoothstep` controls the entire pan. Use `/cine pan remove 2` to remove the second key in time order, `/cine pan clear` to restore path targets, or `/cine undo` to undo the last change.
+
+The Minestom demo plays the draft with `/cine play`. When embedding `CameraEditor`, set `previewDraft` to render the full draft using `Playback.sequence(draft.compile(), ...)`. The original flight callback receives only the path.
+
+Pan times scale proportionally when a route edit changes total duration. Removing all but one camera point clears the pan. Drafts with pans use version 3. Export keeps the pan in the sequence and leaves the path reusable.
+
 ## Shared adapter checks
 
 The Gradle test fixtures provide `DemoRoutes.corner()` (five points, 24 seconds) and `DemoRoutes.longFlight()` (512 blocks, 64 seconds). Compare both adapters at identical elapsed times. With a world origin aligned to chunk boundaries the short path crosses x = 16. The long path tests distance numerically. Chunk visibility, camera motion and private editor displays still require in-client verification.

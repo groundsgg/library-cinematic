@@ -14,7 +14,9 @@ constructor(
     internal val motion = PathPoint(point, outgoing)
 }
 
-public class CameraDraft(nodes: List<CameraNode> = emptyList()) {
+public class CameraDraft
+@JvmOverloads
+constructor(nodes: List<CameraNode> = emptyList(), val pan: Pan? = null) {
     public val nodes: List<CameraNode> = java.util.Collections.unmodifiableList(nodes.toList())
     public val path: CameraPath?
     public val flight: Flight?
@@ -23,7 +25,7 @@ public class CameraDraft(nodes: List<CameraNode> = emptyList()) {
     public fun cinematic(pathId: String): Cinematic {
         requireNotNull(path)
         val cues = nodes.indices.filter { nodes[it].cue != Cue() }.associateWith { nodes[it].cue }
-        return Cinematic(listOf(Shot(pathId, cues)))
+        return Cinematic(listOf(Shot(pathId, cues, pan)))
     }
 
     public fun compile(): CompiledCinematic = cinematic("draft").compile { requireNotNull(path) }
@@ -34,6 +36,30 @@ public class CameraDraft(nodes: List<CameraNode> = emptyList()) {
             "Move before adding another point."
         }
         path = if (nodes.size < 2) null else CameraPath(nodes.map { it.motion })
+        if (pan != null) {
+            require(
+                pan.keys.size <= 128 &&
+                    pan.keys.last().seconds <= requireNotNull(path).flight.duration
+            )
+        }
+    }
+
+    /** Keep key times proportional when a spatial or timing edit changes the total duration. */
+    fun withNodes(next: List<CameraNode>): CameraDraft {
+        val edited = CameraDraft(next)
+        if (pan == null || edited.flight == null) return edited
+        val before = requireNotNull(flight).duration
+        val after = requireNotNull(edited.flight).duration
+        val adjusted =
+            if (before == after) pan
+            else
+                Pan(
+                    pan.keys.map {
+                        it.copy(seconds = it.seconds / before * after)
+                    },
+                    pan.easing,
+                )
+        return CameraDraft(next, adjusted)
     }
 
     public fun toJson(): String = AssetJson.draft(this)

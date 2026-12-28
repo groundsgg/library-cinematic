@@ -173,4 +173,35 @@ class EditorTest {
         edit("undo")
         assertSame(before, session.draft)
     }
+
+    @Test
+    fun panEditsSurviveTimingUndoAndExport() {
+        edit("add")
+        edit("add", 5.0)
+        edit("select 2")
+        edit("pan end")
+        edit("pan 0")
+        session.recordPan(PanKey(1.0, 90.0, 0.0), Easing.CONSTANT)
+        assertEquals(1, session.selected)
+        assertEquals(2, session.draft.pan!!.keys.size)
+        assertFailsWith<IllegalArgumentException> { edit("pan 2") }
+        edit("speed 1 2.5")
+        assertEquals(2.0, session.draft.pan!!.keys.last().seconds)
+        session.timeline(0, Cue("Pan"), false)
+        edit("save test")
+        edit("pan remove 1")
+        assertEquals(1, session.draft.pan!!.keys.size)
+        edit("undo")
+        assertEquals(2, session.draft.pan!!.keys.size)
+        edit("pan clear")
+        assertNull(session.draft.pan)
+        edit("load test")
+        assertEquals(Easing.CONSTANT, session.draft.pan!!.easing)
+        assertEquals("Pan", session.draft.nodes.first().cue.caption)
+        val assets = gg.grounds.cinematic.editor.CinematicFiles(root)
+        assets.export("test", session.draft)
+        assertEquals(4.0, assets.load("test").sample(2.0).lookAt.x, 1e-8)
+        edit("delete 1")
+        assertNull(session.draft.pan)
+    }
 }

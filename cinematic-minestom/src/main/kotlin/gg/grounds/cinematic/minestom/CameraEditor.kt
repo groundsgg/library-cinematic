@@ -63,6 +63,9 @@ public class CameraEditor(
     private val playing: (Player) -> Boolean,
     private val preview: (Player, Flight) -> Unit,
 ) : Command("cine") {
+    /** Optional full draft renderer for timed pans and cues. */
+    public var previewDraft: ((Player, CameraDraft) -> Unit)? = null
+
     private val sessions = ConcurrentHashMap<Player, EditorSession>()
 
     private val tools = ConcurrentHashMap<Player, EditorTools>()
@@ -174,7 +177,7 @@ public class CameraEditor(
                         }
                     session.clearOverlay(player)
                     player.sendActionBar(Component.empty())
-                    preview(player, flight)
+                    previewDraft?.invoke(player, session.draft) ?: preview(player, flight)
                 }
                 "list" -> {
                     player.sendMessage("Your camera points · ${session.draft.nodes.size}")
