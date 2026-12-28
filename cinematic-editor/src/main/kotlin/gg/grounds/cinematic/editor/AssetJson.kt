@@ -45,6 +45,17 @@ internal object AssetJson {
             addProperty("sound", cue.sound.name)
             addProperty("grade", cue.grade.name)
             addProperty("transition", cue.transition.name)
+            val fx = cue.effects
+            if (fx != CueEffects())
+                add(
+                    "effects",
+                    JsonObject().apply {
+                        addProperty("durationMs", fx.durationMs)
+                        addProperty("strength", fx.strength)
+                        fx.vignette?.let { addProperty("vignette", it) }
+                        fx.bloom?.let { addProperty("bloom", it) }
+                    },
+                )
         }
 
     private fun panJson(pan: Pan) =
@@ -87,7 +98,8 @@ internal object AssetJson {
             }
         return document(
             null,
-            if (draft.pan != null) 3 else if (points.any { it.has("timeline") }) 2 else 1,
+            if (draft.nodes.any { it.cue.effects != CueEffects() }) 4
+            else if (draft.pan != null) 3 else if (points.any { it.has("timeline") }) 2 else 1,
             "points",
             points,
             draft.pan,
@@ -105,7 +117,9 @@ internal object AssetJson {
     fun sequence(sequence: Cinematic) =
         document(
             "cinematic",
-            if (sequence.shots.any { it.pan != null }) 2 else 1,
+            if (sequence.shots.any { shot -> shot.cues.values.any { it.effects != CueEffects() } })
+                3
+            else if (sequence.shots.any { it.pan != null }) 2 else 1,
             "shots",
             sequence.shots.map { shot ->
                 JsonObject().apply {
@@ -158,12 +172,26 @@ internal object AssetJson {
             Leg(get("speed").number(), easing = Easing.valueOf(string("easing")), cut = cut),
         )
 
+    private fun JsonObject.integer(key: String) =
+        get(key)?.number()?.let {
+            require(it == it.toInt().toDouble())
+            it.toInt()
+        }
+
     private fun JsonObject.cue() =
         Cue(
             string("caption"),
             CueSound.valueOf(string("sound")),
             Grade.valueOf(string("grade")),
             Transition.valueOf(string("transition")),
+            get("effects")?.asJsonObject?.let {
+                CueEffects(
+                    it.integer("durationMs") ?: 650,
+                    it.integer("strength") ?: 100,
+                    it.integer("vignette"),
+                    it.integer("bloom"),
+                )
+            } ?: CueEffects(),
         )
 
     private fun <T> read(source: String, type: String?, parse: (JsonObject) -> T): T {
@@ -173,7 +201,9 @@ internal object AssetJson {
             else {
                 require(root.string("type") == type)
                 val version = root["version"].number()
-                require(version == 1.0 || (type == "cinematic" && version == 2.0))
+                require(
+                    version == 1.0 || (type == "cinematic" && (version == 2.0 || version == 3.0))
+                )
             }
             return parse(root)
         } catch (e: RuntimeException) {
@@ -187,7 +217,9 @@ internal object AssetJson {
             val pan = root["pan"]?.asJsonObject?.readPan()
             require(
                 root["version"].number() ==
-                    if (pan != null) 3.0 else if (points.any { it.has("timeline") }) 2.0 else 1.0
+                    if (points.any { it["timeline"]?.asJsonObject?.has("effects") == true }) 4.0
+                    else if (pan != null) 3.0
+                    else if (points.any { it.has("timeline") }) 2.0 else 1.0
             )
             CameraDraft(
                 points.map { p ->
@@ -215,13 +247,14 @@ internal object AssetJson {
                 root.items("shots").map { shot ->
                     val cues = mutableMapOf<Int, Cue>()
                     for (event in shot.items("cues")) {
+                        require(!event.has("effects") || root["version"].number() == 3.0)
                         val n = event["point"].number()
                         require(n in 1.0..128.0 && n == n.toInt().toDouble())
                         require(cues.put(n.toInt() - 1, event.cue()) == null)
                     }
                     val pan =
                         shot["pan"]?.asJsonObject?.let { p ->
-                            require(root["version"].number() == 2.0)
+                            require(root["version"].number() >= 2.0)
                             p.readPan()
                         }
                     Shot(shot.string("path"), cues, pan)

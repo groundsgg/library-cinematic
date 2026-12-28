@@ -149,4 +149,52 @@ class CueTrackTest : CueOutput {
         track.seek(0.0)
         assertEquals("", captions.last())
     }
+
+    @Test
+    fun layeredEffectsPersistThroughStorageAndSeeking() {
+        val focus = Vec3(0.0, 65.0, 5.0)
+        val draft =
+            CameraDraft(
+                listOf(
+                    CameraNode(
+                        Point(Vec3(0.0, 65.0, 0.0), focus),
+                        cue =
+                            Cue(
+                                grade = Grade.WARM,
+                                transition = Transition.BARS_IN,
+                                effects = CueEffects(1500, 50, 75, 25),
+                            ),
+                    ),
+                    CameraNode(
+                        Point(Vec3(10.0, 65.0, 0.0), focus),
+                        cue =
+                            Cue(
+                                transition = Transition.FADE_OUT,
+                                effects = CueEffects(3000, 75, 0, null),
+                            ),
+                    ),
+                )
+            )
+        val restored = CameraDraft.fromJson(draft.toJson())
+        assertEquals(draft.nodes, restored.nodes)
+        val plan = Cinematic.fromJson(restored.cinematic("intro").toJson()).compile { draft.path!! }
+        val track = CueTrack(plan, this, true)
+        track.advance(0.0)
+        assertEquals(listOf("warm", "bloom_5", "vignette_15", "bars_in_1500_50"), passes.last())
+        track.freeze(0.75)
+        assertEquals("letterbox_5", passes.last().last())
+        track.advance(2.0)
+        assertEquals(listOf("warm", "bloom_5", "letterbox_10", "fade_out_3000_75"), passes.last())
+        assertFalse(track.finished(5.0))
+        assertTrue(track.finished(5.3))
+        track.seek(0.75)
+        assertEquals(listOf("warm", "bloom_5", "vignette_15", "letterbox_5"), passes.last())
+        track.seek(5.0)
+        assertEquals(listOf("warm", "bloom_5", "letterbox_10", "fade_15"), passes.last())
+        assertFailsWith<IllegalArgumentException> { CueEffects(123) }
+        assertFailsWith<IllegalArgumentException> { CueEffects(bloom = 101) }
+        assertFailsWith<IllegalArgumentException> {
+            CameraDraft.fromJson(draft.toJson().replace("1500", "1500.5"))
+        }
+    }
 }

@@ -210,6 +210,25 @@ Captions accept up to 64 characters without control characters. Sounds are `NONE
 
 Create a new `Timeline(draft)` per playback and call `advance(elapsedSeconds)` with the camera clock. Each arrival, including point zero, emits its zero-based index and cue once. The host renders the effects and handles cleanup. Paper and Minestom share `CueTrack` for subtitle timing, sounds, grades, transitions and cuts. For a custom adapter implement `CueOutput`, advance the track once per tick, then check `finished` to allow final cues to finish. Release the output on completion, skip or interruption.
 
+### Layering effects
+
+Build the matching pack with `./gradlew :examples:minestom:cinematicPack`. Try `/sequence layers pack` in the Minestom demo after enabling it. The [example](examples/cinematics/sequences/layers.json) combines a warm grade, vignette and bloom with half-height letterboxing, then fades to black.
+
+Add an optional `effects` object to a cue. Drafts that use it export as version 4 and sequences as version 3. Older documents retain their defaults.
+
+```json
+{
+  "durationMs": 1500,
+  "strength": 50,
+  "vignette": 75,
+  "bloom": 25
+}
+```
+
+- Fade and letterbox transitions accept durations of 250, 650, 1000, 1500, 2000 or 3000 milliseconds. Strength is the peak opacity or bar height in percent, with choices of 25, 50, 75 or 100. Defaults are 650 and 100. Use the same strength on the reverse transition to avoid a jump.
+- Vignette and bloom each accept 0–100 percent in steps of five. Omit a layer to retain its current value or set it to zero to disable it. Explicit layers override the matching legacy grade. Use WARM or NOIR for independent color grading.
+- The pack animates normal transitions per frame. Pause, seek and interrupted ramps use matching static levels. Without pack support, camera motion, captions and sounds still work.
+
 ### Reusable camera paths and sequences
 
 A [camera path](examples/cinematics/paths/orbit.json) contains positions, look targets, holds, speed, easing and cuts. A [cinematic](examples/cinematics/sequences/reprise.json) lists shots in playback order. Each shot references a path by ID and has its own `cues` array. Use an empty array for a shot without events. JSON point numbers start at 1. Kotlin indices start at 0. Each point accepts one cue per shot.

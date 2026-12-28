@@ -30,25 +30,33 @@ val generateEffects by tasks.registering {
         val folder = generatedEffects.get().dir("assets/cinematic/post_effect").asFile
         folder.mkdirs()
         for (name in listOf("fade_in", "fade_out", "bars_in", "bars_out")) {
-            val limits = if (name == "fade_in" || name == "bars_out") "1, 0" else "0, 1"
-            val bars = if (name.startsWith("bars")) 1 else 0
-            val pass =
-                """
+            for (duration in listOf(250, 650, 1000, 1500, 2000, 3000)) for (strength in
+                listOf(25, 50, 75, 100)) {
+                val peak = strength / 100.0
+                val limits = if (name == "fade_in" || name == "bars_out") "$peak, 0" else "0, $peak"
+                val bars = if (name.startsWith("bars")) 1 else 0
+                val pass =
+                    """
                 "fragment_shader": "cinematic:post/transition",
                 "uniforms": { "Transition": [
                     { "name": "Limits", "type": "vec2", "value": [$limits] },
-                    { "name": "Bars", "type": "float", "value": $bars }
+                    { "name": "Bars", "type": "float", "value": $bars },
+                    { "name": "Duration", "type": "float", "value": ${duration / 1000.0} }
                 ] }
             """
-                    .trimIndent()
-            val source =
-                clock.asFile
-                    .readText()
-                    .replace(
-                        "\"fragment_shader\": \"cinematic:post/showcase\"",
-                        pass,
-                    )
-            folder.resolve("$name.json").writeText(source)
+                        .trimIndent()
+                val source =
+                    clock.asFile
+                        .readText()
+                        .replace(
+                            "\"fragment_shader\": \"cinematic:post/showcase\"",
+                            pass,
+                        )
+                val id =
+                    if (duration == 650 && strength == 100) name
+                    else "${name}_${duration}_${strength}"
+                folder.resolve("$id.json").writeText(source)
+            }
         }
         val source = template.asFile.readText()
         for (name in listOf("fade", "letterbox", "vignette", "bloom")) for (level in 1..20) {

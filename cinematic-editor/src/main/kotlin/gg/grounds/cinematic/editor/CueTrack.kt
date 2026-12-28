@@ -18,6 +18,8 @@ class CueTrack(
 ) {
     private var timeline = plan.timeline()
     private var grade = filter
+    private var vignette: Int? = null
+    private var bloom: Int? = null
     private var fade: Ramp? = null
     private var bars: Ramp? = null
     private var end = plan.duration + 0.1
@@ -28,14 +30,24 @@ class CueTrack(
 
     // Normal playback uses the smooth client shader. Interrupted ramps use the
     // pack's static levels until the next trigger so the client clock can stop.
-    private class Ramp(val transition: Transition, val start: Double, val frozen: Boolean) {
+    private data class Ramp(
+        val transition: Transition,
+        val start: Double,
+        val frozen: Boolean,
+        val fx: CueEffects,
+    ) {
         fun effect(time: Double): String? {
             val elapsed = time - start
-            if (!frozen && elapsed < 0.8) return transition.name.lowercase()
-            val u = (elapsed / 0.65).coerceIn(0.0, 1.0)
+            val duration = fx.durationMs / 1000.0
+            if (!frozen && elapsed < duration + 0.15) {
+                val name = transition.name.lowercase()
+                return if (fx.durationMs == 650 && fx.strength == 100) name
+                else "${name}_${fx.durationMs}_${fx.strength}"
+            }
+            val u = (elapsed / duration).coerceIn(0.0, 1.0)
             val t = u * u * (3 - 2 * u)
             val increasing = transition == Transition.BARS_IN || transition == Transition.FADE_OUT
-            val level = Math.round(20 * (if (increasing) t else 1 - t))
+            val level = Math.round(fx.strength / 5.0 * (if (increasing) t else 1 - t))
             if (level == 0L) return null
             val prefix =
                 if (transition == Transition.BARS_IN || transition == Transition.BARS_OUT)
@@ -52,8 +64,8 @@ class CueTrack(
     /** Freeze current ramps without changing the event cursor or the lifetime of late cues. */
     fun freeze(time: Double) {
         require(time.isFinite() && time >= 0.0)
-        fade = fade?.let { Ramp(it.transition, it.start, true) }
-        bars = bars?.let { Ramp(it.transition, it.start, true) }
+        fade = fade?.let { it.copy(frozen = true) }
+        bars = bars?.let { it.copy(frozen = true) }
         render(time)
     }
 
@@ -62,6 +74,8 @@ class CueTrack(
         require(time.isFinite() && time >= 0.0)
         timeline = plan.timeline()
         grade = filter
+        vignette = null
+        bloom = null
         fade = null
         bars = null
         end = plan.duration + 0.1
@@ -107,21 +121,37 @@ class CueTrack(
                 Grade.BLOOM -> grade = "bloom_12"
                 else -> grade = cue.grade.name.lowercase()
             }
+            cue.effects.vignette?.let { vignette = it }
+            cue.effects.bloom?.let { bloom = it }
             when (cue.transition) {
                 Transition.NONE -> Unit
                 Transition.FADE_IN,
-                Transition.FADE_OUT -> fade = Ramp(cue.transition, at, seeking)
+                Transition.FADE_OUT -> fade = Ramp(cue.transition, at, seeking, cue.effects)
                 Transition.BARS_IN,
-                Transition.BARS_OUT -> bars = Ramp(cue.transition, at, seeking)
+                Transition.BARS_OUT -> bars = Ramp(cue.transition, at, seeking, cue.effects)
             }
-            if (cue.transition != Transition.NONE) end = maxOf(end, at + 0.85)
+            if (cue.transition != Transition.NONE)
+                end = maxOf(end, at + cue.effects.durationMs / 1000.0 + 0.2)
         }
         render(time)
     }
 
     private fun render(time: Double) {
         if (packed) {
-            val names = listOfNotNull(grade, bars?.effect(time), fade?.effect(time))
+            val color =
+                when (grade) {
+                    "vignette" -> grade.takeIf { vignette == null }
+                    "bloom_12" -> grade.takeIf { bloom == null }
+                    else -> grade
+                }
+            val names =
+                listOfNotNull(
+                    color,
+                    bloom?.takeIf { it > 0 }?.let { "bloom_${it/5}" },
+                    vignette?.takeIf { it > 0 }?.let { "vignette_${it/5}" },
+                    bars?.effect(time),
+                    fade?.effect(time),
+                )
             if (names != lastEffects) {
                 output.effects(names)
                 lastEffects = names
