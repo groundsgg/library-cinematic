@@ -12,12 +12,17 @@ import net.minestom.server.instance.block.Block
 import net.minestom.server.network.packet.server.play.*
 
 // Dedicated demo world only: the player's body stays on the spawn platform.
-private class Window(val player: Player) : DisplayCamera.Terrain {
+private class Window(val player: Player, private var settleTicks: Int = 0) : DisplayCamera.Terrain {
     val world = player.instance!!
     private var center: Pair<Int, Int>? = null
     private var sent = emptySet<Pair<Int, Int>>()
 
     override fun ready(position: Pos): Boolean {
+        // Allow already emitted editor dust to expire before attaching the camera.
+        if (settleTicks > 0) {
+            settleTicks--
+            return false
+        }
         val next = position.chunkX() to position.chunkZ()
         if (center == next) return true
         val radius = player.effectiveViewDistance()
@@ -111,6 +116,17 @@ fun main(args: Array<String>) {
             )
         }
     }
+    val editor =
+        CameraEditor(
+            java.nio.file.Path.of("cinematics"),
+            { it.instance === world },
+            { active.containsKey(it) },
+        ) { player, flight ->
+            active.computeIfAbsent(player) {
+                Playback(flight, Vec.ZERO, DisplayCamera(player, Window(player, settleTicks = 35)))
+            }
+        }
+    MinecraftServer.getCommandManager().register(editor)
     fun command(name: String, action: (Player) -> Unit) {
         val cmd = Command(name)
         cmd.setDefaultExecutor { sender, _ -> if (sender is Player) action(sender) }
@@ -127,12 +143,19 @@ fun main(args: Array<String>) {
     events.addListener(PlayerMoveEvent::class.java) {
         if (active.containsKey(it.player)) it.isCancelled = true
     }
-    events.addListener(PlayerDisconnectEvent::class.java) { active.remove(it.player)?.close() }
+    events.addListener(PlayerDisconnectEvent::class.java) {
+        editor.forget(it.player)
+        active.remove(it.player)?.close()
+    }
     events.addListener(EntityDespawnEvent::class.java) {
-        (it.entity as? Player)?.let { p -> active.remove(p)?.close() }
+        (it.entity as? Player)?.let { p ->
+            editor.forget(p)
+            active.remove(p)?.close()
+        }
     }
     events.addListener(PlayerTickEvent::class.java) { event ->
         val p = event.player
+        editor.tick(p)
         val playback = active[p] ?: return@addListener
         try {
             if (p.instance !== world) playback.close() else playback.tick(System.nanoTime())
@@ -144,10 +167,11 @@ fun main(args: Array<String>) {
         }
     }
     events.addListener(PlayerSpawnEvent::class.java) { event ->
+        event.player.isAllowFlying = true
         if (args.isEmpty())
             event.player.sendActionBar(
                 net.kyori.adventure.text.Component.text(
-                    "Use /shortflight or /longflight. Press Shift to skip."
+                    "Use /cine to edit or /cinema to watch. Press Shift to skip."
                 )
             )
         if (args.singleOrNull() in listOf("short", "long")) {

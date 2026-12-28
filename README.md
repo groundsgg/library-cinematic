@@ -56,8 +56,30 @@ The core requires no server, player account, Grounds services, private repositor
 Run `./gradlew :examples:minestom:run` with JDK 25. Connect a Java Edition 26.4.1 client to `127.0.0.1:25589`. The offline test server listens on loopback only. Keep it local. It creates a disposable world with lit landmarks.
 
 - Use `/shortflight` for the 24-second turn or `/longflight` for the 64-second, 512-block crossing. Press Shift or use `/skip` to return. You can also launch with `--args=short` or `--args=long` to start six seconds after spawn.
-- The player stays at spawn. A private empty display carries the view. A second player should retain their own view. Verify both normal completion and early exit. Check the original terrain and movement after each return.
+- The player stays at the position where playback began. A private empty display carries the view. A second player should retain their own view. Verify both normal completion and early exit. Check the original terrain and movement after each return.
 - The long route looks back at its fixed target after crossing the midpoint. Watch terrain loading on both sides of the crossing and at the far end.
+
+### In-game route editor
+
+Open `/cine` for clickable actions. Double-tap Jump to fly in the demo. Look toward your subject, run `/cine add`, move and repeat. Each point captures your eye position and a target five blocks ahead. Gold marks the points, pink shows their viewing directions and cyan traces the interpolated path. Only you receive the particles. No pack is needed.
+
+| Command                                | Result                                                                   |
+| -------------------------------------- | ------------------------------------------------------------------------ |
+| `/cine list`                           | Show coordinates and timing. Numbering starts at 1.                      |
+| `/cine insert 2`                       | Insert your view before point 2.                                         |
+| `/cine move 2`                         | Replace point 2 with your view and keep its timing.                      |
+| `/cine delete 2`                       | Remove point 2.                                                          |
+| `/cine speed 1 4`                      | Travel from point 1 to 2 at an average of four blocks per second.        |
+| `/cine ease 1 smooth`                  | Ease into and out of that leg. Use `constant` for steady speed.          |
+| `/cine hold 2 1.5`                     | Pause at point 2 for 1.5 seconds.                                        |
+| `/cine hide`, `/cine show`             | Toggle your markers. Editing shows them again.                           |
+| `/cine play`                           | Wait for dust to clear, then fly the current route. Press Shift to stop. |
+| `/cine save tower`, `/cine load tower` | Write or replace your local file, or open it in the editor.              |
+| `/cine clear`, `/cine undo`            | Clear the draft or toggle the last change. Undo also covers loading.     |
+
+Save before disconnecting. Files live under `cinematics/<player-uuid>/<name>.json` relative to the server working directory. Names use 1–48 lowercase ASCII letters, digits, underscores or hyphens. Use `CameraDraft.fromJson` and `toJson` for version 1. Each point has absolute XYZ arrays for `position` and `lookAt`, a `holdSeconds` value, and outgoing `speed` and `easing` (`CONSTANT` or `SMOOTHSTEP`). A single point can be saved. Playback needs at least two.
+
+The demo works best near spawn or along the positive X axis within the preloaded corridor. The editor accepts up to 128 points and 8192 path samples. It draws up to 256 particles within 32 blocks every five ticks. To embed it, register `CameraEditor`, provide your own permission and playback callbacks, call `tick(player)` on player ticks and `forget(player)` on departure. Scope the directory to a single world. This local file store runs synchronously and assumes trusted builders.
 
 ### Integrating the experimental adapter
 

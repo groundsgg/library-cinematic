@@ -1,0 +1,80 @@
+package gg.grounds.cinematic.minestom
+
+import gg.grounds.cinematic.core.*
+import java.nio.file.Path
+import kotlin.test.*
+import org.junit.jupiter.api.io.TempDir
+
+class EditorTest {
+    @TempDir lateinit var root: Path
+    private val session by lazy { EditorSession(DraftFiles(root)) }
+
+    private fun edit(command: String, x: Double = 0.0) {
+        session.edit(command.split(" ")) { Point(Vec3(x, 0.0, 0.0), Vec3(x, 0.0, 5.0)) }
+    }
+
+    @Test
+    fun timingAndPoseSurviveRoundTrip() {
+        edit("add")
+        edit("add", 10.0)
+        edit("insert 2", 3.0)
+        edit("hold 2 1")
+        edit("move 2", 4.0)
+        edit("speed 1 2")
+        edit("ease 1 smooth")
+        val expected = session.draft
+        assertEquals(4.2, expected.flight!!.duration, 1e-6)
+        assertEquals(0.625, expected.flight!!.sample(0.5).position.x, 1e-4)
+        edit("save bridge")
+        edit("clear")
+        edit("load bridge")
+        assertEquals(expected.nodes, session.draft.nodes)
+        for (i in 0..84) assertEquals(
+            expected.flight!!.sample(i / 20.0),
+            session.draft.flight!!.sample(i / 20.0),
+        )
+        edit("delete 2")
+        assertEquals(2, session.draft.nodes.size)
+        edit("undo")
+        assertEquals(expected.nodes, session.draft.nodes)
+    }
+
+    @Test
+    fun rejectedChangesLeaveDraftAndUndoIntact() {
+        edit("add")
+        edit("add", 5.0)
+        val before = session.draft
+        root.resolve("bad.json").toFile().writeText("{")
+        for (command in
+            listOf(
+                "add",
+                "load bad",
+                "save ../escape",
+                "speed 1 NaN",
+                "hold 2 -1",
+                "ease 1 x",
+                "move 0",
+                "delete 3",
+                "insert 8",
+            )) {
+            assertFailsWith<IllegalArgumentException> { edit(command, 5.0) }
+            assertSame(before, session.draft)
+        }
+        edit("undo")
+        assertEquals(1, session.draft.nodes.size)
+    }
+
+    @Test
+    fun rejectsUnknownSchemaAndInvalidPositions() {
+        edit("add")
+        val json = session.draft.toJson()
+        for (bad in
+            listOf(
+                json.replace("\"version\": 1", "\"version\": 2"),
+                json.replace("0.0", "1e999"),
+                "null",
+            )) {
+            assertFailsWith<IllegalArgumentException> { CameraDraft.fromJson(bad) }
+        }
+    }
+}
