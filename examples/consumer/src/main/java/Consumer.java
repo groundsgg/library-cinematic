@@ -1,4 +1,5 @@
 import gg.grounds.cinematic.actor.ActorBinding;
+import gg.grounds.cinematic.actor.ActorSource;
 import gg.grounds.cinematic.actor.ClipPose;
 import gg.grounds.cinematic.actor.RootPose;
 import gg.grounds.cinematic.asset.CinematicFiles;
@@ -6,6 +7,7 @@ import gg.grounds.cinematic.asset.SceneDocument;
 import gg.grounds.cinematic.asset.SceneStore;
 import gg.grounds.cinematic.core.Pose;
 import gg.grounds.cinematic.dialogue.DialogueTrack;
+import gg.grounds.cinematic.dialogue.LineText;
 import gg.grounds.cinematic.dialogue.ReplyKind;
 import gg.grounds.cinematic.minestom.playback.CameraView;
 import gg.grounds.cinematic.minestom.playback.Playback;
@@ -13,6 +15,8 @@ import gg.grounds.cinematic.minestom.playback.Result;
 import gg.grounds.cinematic.scene.CompiledCinematic;
 import gg.grounds.cinematic.story.DecisionEnd;
 import gg.grounds.cinematic.story.DecisionRound;
+import gg.grounds.cinematic.template.SceneActor;
+import gg.grounds.cinematic.template.TemplateBindings;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -120,6 +124,15 @@ public final class Consumer implements CameraView {
     var loaded = new SceneStore(Path.of("../cinematics/scenes")).load("market");
     if (loaded.getProblem() != null) throw new AssertionError(loaded.getProblem());
     var market = loaded.getDocument();
+    var pivot = market.getTemplate().getOrigin();
+    var bindings =
+        new TemplateBindings()
+            .actor("host", new SceneActor(ActorSource.MODEL, "smith"))
+            .text("question", new LineText("smith", "Where next?"))
+            .position("door", pivot);
+    var placed = market.instantiate(pivot, 90.0, bindings);
+    if (!placed.getChapters().keySet().equals(market.getChapters().keySet()))
+      throw new AssertionError();
     verifyDecision(market, "gate");
     verifyDecision(market, "square");
     var files = new CinematicFiles(Path.of("../cinematics"));

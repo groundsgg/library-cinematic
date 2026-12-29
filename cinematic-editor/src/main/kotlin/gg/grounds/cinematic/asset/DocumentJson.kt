@@ -4,6 +4,7 @@ import com.google.gson.*
 import gg.grounds.cinematic.dialogue.*
 import gg.grounds.cinematic.scene.*
 import gg.grounds.cinematic.story.*
+import gg.grounds.cinematic.template.*
 import gg.grounds.cinematic.validation.*
 
 /** Version 1 document envelope. Runtime bindings and callbacks never enter this codec. */
@@ -19,6 +20,28 @@ internal object DocumentJson {
                 addProperty("type", "scene")
                 addProperty("version", 1)
                 addProperty("id", document.id)
+                document.template?.let { def ->
+                    add(
+                        "template",
+                        JsonObject().apply {
+                            add("origin", MediaJson.point(def.origin))
+                            add(
+                                "slots",
+                                JsonArray().apply {
+                                    def.slots.forEach { slot ->
+                                        add(
+                                            JsonObject().apply {
+                                                addProperty("name", slot.name)
+                                                addProperty("kind", slot.kind.name)
+                                                addProperty("target", slot.target)
+                                            }
+                                        )
+                                    }
+                                },
+                            )
+                        },
+                    )
+                }
                 add("paths", AssetJson.writePaths(document.paths))
                 chapter(document.chapters.getValue(document.id)).entrySet().forEach { (key, value)
                     ->
@@ -223,7 +246,15 @@ internal object DocumentJson {
                 )
             root.fields(
                 chapterFields +
-                    setOf("id", "paths", "type", "version", "chapters", "maxTransitions"),
+                    setOf(
+                        "id",
+                        "paths",
+                        "type",
+                        "version",
+                        "chapters",
+                        "maxTransitions",
+                        "template",
+                    ),
                 "$",
             )
             val id = sceneField("$.id") { root["id"].string() }
@@ -249,6 +280,29 @@ internal object DocumentJson {
                             }
                     }
                 }
-            SceneDocument(id, paths, entry, chapters, limit)
+            val template =
+                root["template"]?.let { value ->
+                    sceneField("$.template") {
+                        val obj = value.asJsonObject
+                        obj.fields(setOf("origin", "slots"), "$.template")
+                        TemplateDefinition(
+                            MediaJson.position(obj["origin"]),
+                            obj.getAsJsonArray("slots").mapIndexed { i, item ->
+                                val path = "$.template.slots[$i]"
+                                sceneField(path) {
+                                    with(item.asJsonObject) {
+                                        fields(setOf("name", "target", "kind"), path)
+                                        TemplateSlot(
+                                            get("name").string(),
+                                            SlotKind.valueOf(get("kind").string()),
+                                            get("target").string(),
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            SceneDocument(id, paths, entry, chapters, limit, template)
         }
 }

@@ -64,3 +64,9 @@ Pass optional `SceneCheck` implementations to the validator in execution order. 
 Each chapter owns its `audio` intervals and `visuals` layers. Audio assets are catalog keys. Use either an actor ID or a fixed position for spatial sound. Times, offsets, periods and fades use seconds. Volume and visual intensity range from zero to one.
 
 Call `document.checkVisuals(registry)` before taking control of a viewer. Each layer selects the first available provider in order. The market requests a pack vignette with a particle fallback. A missing required layer fails preflight. Pass `external = true` to preflight, preset opening and cue playback to suppress screen layers and fades for an external camera.
+
+## Template bindings
+
+The market template declares a pivot and three required slots. The host supplies a model reference for `host`, localized text for `question` and an authored position for `door`. Call `document.instantiate(destination, yaw, bindings)` with a `TemplateBindings` builder or a map. Positive yaw rotates around the pivot in Minecraft degrees. Use a zero playback anchor with the resulting world coordinates.
+
+A role keeps its authored ownership policy across all chapters. Shared WORLD roles require explicit permission from the host predicate for each role ID and resolved reference. Keep host lookups and live actor leases outside the document.

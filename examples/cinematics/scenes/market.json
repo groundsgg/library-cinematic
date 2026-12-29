@@ -446,5 +446,29 @@
         }
       ]
     }
-  ]
+  ],
+  "template": {
+    "origin": [
+      36.5,
+      65.0,
+      30.0
+    ],
+    "slots": [
+      {
+        "name": "host",
+        "kind": "ACTOR",
+        "target": "guard"
+      },
+      {
+        "name": "question",
+        "kind": "TEXT",
+        "target": "where"
+      },
+      {
+        "name": "door",
+        "kind": "POSITION",
+        "target": "gate"
+      }
+    ]
+  }
 }

@@ -1,13 +1,16 @@
 package gg.grounds.cinematic.asset
 
 import gg.grounds.cinematic.actor.coordinate
+import gg.grounds.cinematic.core.Vec3
 import gg.grounds.cinematic.dialogue.DialogueMode
 import gg.grounds.cinematic.dialogue.validateDialogue
 import gg.grounds.cinematic.scene.*
 import gg.grounds.cinematic.story.*
+import gg.grounds.cinematic.template.*
 import gg.grounds.cinematic.validation.*
 import gg.grounds.cinematic.visual.VisualRegistry
 import java.util.Collections
+import java.util.function.BiPredicate
 
 /**
  * A portable scene and its local story graph. Construction resolves every chapter and checks
@@ -28,6 +31,8 @@ constructor(
     entry: StoryChapter,
     chapters: Map<String, StoryChapter> = emptyMap(),
     maxTransitions: Int = 64,
+    /** Optional placement pivot and required inputs. */
+    public val template: TemplateDefinition? = null,
 ) {
     /** Construct a standalone camera and stage sequence. */
     public constructor(
@@ -67,7 +72,28 @@ constructor(
                 atChapter(name, id) { compile(chapter) }
             }
         graph = StoryGraph(id, scenes, maxTransitions)
+        template?.let { sceneField("$.template") { validateTemplate(it) } }
     }
+
+    /**
+     * Place all chapters. The host must explicitly authorize each shared world role and reference.
+     */
+    @JvmOverloads
+    public fun instantiate(
+        destination: Vec3,
+        yaw: Double,
+        bindings: TemplateBindings,
+        allowWorld: BiPredicate<String, String> = BiPredicate { _, _ -> false },
+    ): BoundStory = instantiate(destination, yaw, bindings.values, allowWorld)
+
+    /** Validate dynamic host inputs against every declaration before returning playback data. */
+    @JvmOverloads
+    public fun instantiate(
+        destination: Vec3,
+        yaw: Double,
+        inputs: Map<String, Any>,
+        allowWorld: BiPredicate<String, String> = BiPredicate { _, _ -> false },
+    ): BoundStory = place(destination, yaw, inputs.toMap(), allowWorld)
 
     private fun compile(chapter: StoryChapter): StoryScene {
         chapter.sequence.shots.forEachIndexed { index, shot ->
