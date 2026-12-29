@@ -68,7 +68,7 @@ class SceneValidationTest {
         problem(root.toString(), SceneError.DUPLICATE_ID, "$.stage.actors[1].id")
         val paths = root.getAsJsonArray("paths")
         paths.add(paths[0].deepCopy())
-        problem(root.toString(), SceneError.DUPLICATE_ID, "$.paths[1].id")
+        problem(root.toString(), SceneError.DUPLICATE_ID, "$.paths[${paths.size() - 1}].id")
     }
 
     @Test

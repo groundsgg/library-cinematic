@@ -3,6 +3,8 @@ package gg.grounds.cinematic.dialogue
 import gg.grounds.cinematic.actor.AnchorLookup
 import gg.grounds.cinematic.core.Vec3
 import gg.grounds.cinematic.scene.CompiledCinematic
+import gg.grounds.cinematic.validation.SceneError
+import gg.grounds.cinematic.validation.failScene
 import java.util.Locale
 import java.util.function.Consumer
 import java.util.function.Supplier
@@ -249,16 +251,18 @@ public class DialogueTrack(
 
 @JvmSynthetic
 internal fun validateDialogue(duration: Double, lines: List<DialogueLine>, actors: Set<String>) {
-    require(lines.size <= 1024)
+    if (lines.size > 1024) failScene(SceneError.MALFORMED, "$.dialogue")
     for ((i, line) in lines.withIndex()) {
-        require(line.seconds <= duration && (line.speaker == null || line.speaker in actors))
-        if (i > 0) {
-            val prev = lines[i - 1]
-            require(line.seconds > prev.seconds)
-            require(
-                prev.mode == DialogueMode.INTERACTIVE ||
-                    prev.seconds + prev.duration <= line.seconds
-            )
-        }
+        if (line.speaker != null && line.speaker !in actors)
+            failScene(SceneError.UNKNOWN_REFERENCE, "$.dialogue[$i].speaker")
+        val prev = lines.getOrNull(i - 1)
+        if (
+            line.seconds > duration ||
+                prev != null &&
+                    (line.seconds <= prev.seconds ||
+                        prev.mode != DialogueMode.INTERACTIVE &&
+                            prev.seconds + prev.duration > line.seconds)
+        )
+            failScene(SceneError.INVALID_TIME, "$.dialogue[$i].seconds")
     }
 }

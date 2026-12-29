@@ -71,6 +71,80 @@
           "cut": false
         }
       ]
+    },
+    {
+      "id": "gate",
+      "points": [
+        {
+          "position": [
+            38,
+            67,
+            36
+          ],
+          "lookAt": [
+            36.5,
+            67,
+            28
+          ],
+          "holdSeconds": 0,
+          "speed": 1.3,
+          "easing": "CONSTANT",
+          "cut": false
+        },
+        {
+          "position": [
+            36.5,
+            66.8,
+            31
+          ],
+          "lookAt": [
+            36.5,
+            67,
+            28
+          ],
+          "holdSeconds": 0,
+          "speed": 5,
+          "easing": "CONSTANT",
+          "cut": false
+        }
+      ]
+    },
+    {
+      "id": "square",
+      "points": [
+        {
+          "position": [
+            30,
+            72,
+            40
+          ],
+          "lookAt": [
+            36.5,
+            65,
+            35
+          ],
+          "holdSeconds": 0,
+          "speed": 2.5,
+          "easing": "CONSTANT",
+          "cut": false
+        },
+        {
+          "position": [
+            40,
+            70,
+            41
+          ],
+          "lookAt": [
+            36.5,
+            65,
+            35
+          ],
+          "holdSeconds": 0,
+          "speed": 5,
+          "easing": "CONSTANT",
+          "cut": false
+        }
+      ]
     }
   ],
   "shots": [
@@ -174,5 +248,146 @@
         ]
       }
     ]
+  },
+  "dialogue": [
+    {
+      "seconds": 0.7,
+      "duration": 1.3,
+      "mode": "SUBTITLE",
+      "text": {
+        "id": "place",
+        "fallback": "Market square"
+      }
+    },
+    {
+      "seconds": 2.1,
+      "duration": 2.4,
+      "mode": "NARRATOR",
+      "text": {
+        "id": "intro",
+        "fallback": "The guard steps through the gate."
+      }
+    },
+    {
+      "seconds": 5,
+      "duration": 1.8,
+      "mode": "SPATIAL",
+      "text": {
+        "id": "welcome",
+        "fallback": "Welcome to the market!"
+      },
+      "speaker": "guard"
+    },
+    {
+      "seconds": 7,
+      "duration": 30,
+      "mode": "INTERACTIVE",
+      "text": {
+        "id": "where",
+        "fallback": "Where would you like to go?"
+      },
+      "speaker": "guard",
+      "choices": [
+        {
+          "id": "gate",
+          "fallback": "To the gate"
+        },
+        {
+          "id": "square",
+          "fallback": "To the square"
+        }
+      ]
+    }
+  ],
+  "decision": {
+    "rule": "INDIVIDUAL",
+    "branches": {
+      "gate": {
+        "target": "gate",
+        "mode": "TRAVEL",
+        "duration": 1.5,
+        "keepActors": [
+          "guard"
+        ]
+      },
+      "square": {
+        "target": "square",
+        "mode": "CUT",
+        "duration": 0,
+        "keepActors": [
+          "guard"
+        ]
+      }
+    }
+  },
+  "chapters": {
+    "gate": {
+      "shots": [
+        {
+          "path": "gate",
+          "cues": []
+        }
+      ],
+      "stage": {
+        "actors": [
+          {
+            "id": "guard",
+            "source": "MODEL",
+            "reference": "guard",
+            "points": [
+              {
+                "position": [
+                  36.5,
+                  65,
+                  34.5
+                ],
+                "yaw": 0,
+                "hold": 0,
+                "speed": 2,
+                "motion": "WALK",
+                "cut": false
+              }
+            ],
+            "clips": [],
+            "gaze": []
+          }
+        ],
+        "focus": []
+      }
+    },
+    "square": {
+      "shots": [
+        {
+          "path": "square",
+          "cues": []
+        }
+      ],
+      "stage": {
+        "actors": [
+          {
+            "id": "guard",
+            "source": "MODEL",
+            "reference": "guard",
+            "points": [
+              {
+                "position": [
+                  36.5,
+                  65,
+                  34.5
+                ],
+                "yaw": 0,
+                "hold": 0,
+                "speed": 2,
+                "motion": "WALK",
+                "cut": false
+              }
+            ],
+            "clips": [],
+            "gaze": []
+          }
+        ],
+        "focus": []
+      }
+    }
   }
 }

@@ -2,6 +2,7 @@ package gg.grounds.cinematic.scene
 
 import com.google.gson.JsonParser
 import gg.grounds.cinematic.actor.AnchorLookup
+import gg.grounds.cinematic.asset.SceneDocument
 import gg.grounds.cinematic.core.*
 import kotlin.test.*
 

@@ -1,10 +1,12 @@
 import gg.grounds.cinematic.actor.ActorSource
 import gg.grounds.cinematic.asset.CinematicFiles
+import gg.grounds.cinematic.asset.SceneStore
 import gg.grounds.cinematic.core.*
 import gg.grounds.cinematic.minestom.editor.CameraEditor
 import gg.grounds.cinematic.minestom.playback.DisplayCamera
 import gg.grounds.cinematic.minestom.playback.Playback
 import gg.grounds.cinematic.minestom.playback.Presentation
+import gg.grounds.cinematic.story.DecisionRule
 import java.io.IOException
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
@@ -150,7 +152,9 @@ fun main(args: Array<String>) {
         cmd.setDefaultExecutor { sender, _ -> if (sender is Player) action(sender) }
         MinecraftServer.getCommandManager().register(cmd)
     }
-    val assets = CinematicFiles(Path.of(System.getProperty("cinematic.assets", "cinematics")))
+    val directory = Path.of(System.getProperty("cinematic.assets", "cinematics"))
+    val assets = CinematicFiles(directory)
+    val scenes = SceneStore(directory.resolve("scenes"))
     val sequence = Command("sequence")
     val name = ArgumentType.Word("id")
     val pack = ArgumentType.Literal("pack")
@@ -164,19 +168,39 @@ fun main(args: Array<String>) {
         previewPack: Boolean? = null,
     ) {
         if (p.instance !== world || !p.isOnline || active.containsKey(p) || team.joined(p)) return
-        val plan =
-            try {
-                assets.load(id)
-            } catch (_: IllegalArgumentException) {
-                p.sendMessage("Check the sequence name, paths and cue points.")
-                return
-            } catch (_: IOException) {
-                p.sendMessage("Your sequence could not be read. Check the asset files.")
-                return
-            }
+        val document =
+            if (story) {
+                val result = scenes.load(id)
+                result.problem?.let {
+                    p.sendMessage("Check your scene at ${it.path} (${it.code}).")
+                    return
+                }
+                checkNotNull(result.document)
+            } else null
         if (
-            plan.stage.actors.any {
-                it.source != ActorSource.MODEL || it.reference != "guard"
+            document != null &&
+                document.chapters.values.any { chapter ->
+                    chapter.rule != DecisionRule.INDIVIDUAL ||
+                        chapter.branches.keys.any { it !in setOf("gate", "square") }
+                }
+        ) {
+            p.sendMessage("Your scene requires different decision controls.")
+            return
+        }
+        val plan =
+            document?.plan
+                ?: try {
+                    assets.load(id)
+                } catch (_: IllegalArgumentException) {
+                    p.sendMessage("Check the sequence name, paths and cue points.")
+                    return
+                } catch (_: IOException) {
+                    p.sendMessage("Your sequence could not be read. Check the asset files.")
+                    return
+                }
+        if (
+            (document?.graph?.scenes?.values?.map { it.plan } ?: listOf(plan)).any { part ->
+                part.stage.actors.any { it.source != ActorSource.MODEL || it.reference != "guard" }
             }
         ) {
             p.sendMessage("Your sequence requires a different actor provider.")
@@ -198,13 +222,18 @@ fun main(args: Array<String>) {
                 )
                 .also { playback ->
                     if (previewPack != null) playback.bindVisuals { marketEffects(p, previewPack) }
-                    if (story) {
+                    if (document != null) {
                         val adapter = MarketDialogue(p)
-                        playback.bindStory(marketStory(plan))
+                        fun track(chapter: String) =
+                            adapter.track(
+                                document.graph.scenes.getValue(chapter).plan,
+                                document.chapters.getValue(chapter).dialogue,
+                            ) { reply ->
+                                reply.answer?.let(playback::choose)
+                            }
+                        playback.bindStory(document.graph, ::track)
                         playback.bindAudio { if (it === plan) marketSounds(p, plan) else null }
-                        playback.bindDialogue(
-                            adapter.track(plan) { reply -> reply.answer?.let(playback::choose) }
-                        )
+                        playback.bindDialogue(track(document.id))
                         conversations[p] = adapter
                         playback.completion.whenComplete { _, _ ->
                             conversations.remove(p, adapter)

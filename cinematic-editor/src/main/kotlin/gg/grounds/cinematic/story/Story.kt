@@ -2,7 +2,9 @@ package gg.grounds.cinematic.story
 
 import gg.grounds.cinematic.actor.validateRoles
 import gg.grounds.cinematic.scene.CompiledCinematic
+import gg.grounds.cinematic.validation.SceneError
 import gg.grounds.cinematic.validation.assetId
+import gg.grounds.cinematic.validation.failScene
 import java.util.Collections
 
 /** How a cast and camera move between sequences. */
@@ -42,15 +44,26 @@ public class StoryLink(
  * @property plan Compiled sequence.
  * @property automatic Optional link on natural completion.
  */
-public class StoryScene(
+public class StoryScene
+@JvmOverloads
+constructor(
     public val plan: CompiledCinematic,
     public val automatic: StoryLink? = null,
     branches: Map<String, StoryLink> = emptyMap(),
+    /** How explicit replies are resolved by the host. */
+    public val rule: DecisionRule = DecisionRule.INDIVIDUAL,
+    fallbacks: Map<DecisionEnd, StoryLink> = emptyMap(),
 ) {
     /** Links indexed by host answer ID. No implicit default. */
     public val branches: Map<String, StoryLink> = Collections.unmodifiableMap(branches.toMap())
 
+    /** Explicit alternatives for unsuccessful votes. Skip and cancellation never choose a link. */
+    public val fallbacks: Map<DecisionEnd, StoryLink> =
+        Collections.unmodifiableMap(fallbacks.toMap())
+
     init {
+        require(fallbacks.isEmpty() || branches.isNotEmpty())
+        require(fallbacks.keys.none { it == DecisionEnd.SELECTED || it == DecisionEnd.CANCELLED })
         require(automatic == null || branches.isEmpty())
         require(branches.keys.all(assetId::matches))
     }
@@ -72,10 +85,29 @@ public class StoryGraph(
 
     init {
         require(entry in scenes && maxTransitions in 1..256 && scenes.keys.all(assetId::matches))
-        for (scene in scenes.values) for (link in
-            scene.branches.values + listOfNotNull(scene.automatic)) {
-            val next = requireNotNull(scenes[link.target]) { "Missing scene ${link.target}" }
-            scene.plan.stage.validateRoles(next.plan.stage, link.keepActors)
+        for ((id, scene) in this.scenes) {
+            val prefix = if (id == entry) "$" else "$.chapters.$id"
+            fun check(link: StoryLink, path: String) {
+                val next =
+                    this.scenes[link.target]
+                        ?: failScene(
+                            SceneError.UNKNOWN_REFERENCE,
+                            "$path.target",
+                            "Missing scene ${link.target}",
+                        )
+                try {
+                    scene.plan.stage.validateRoles(next.plan.stage, link.keepActors)
+                } catch (_: IllegalArgumentException) {
+                    failScene(SceneError.UNKNOWN_REFERENCE, "$path.keepActors")
+                }
+            }
+            scene.automatic?.let { check(it, "$prefix.automatic") }
+            scene.branches.forEach { (answer, link) ->
+                check(link, "$prefix.decision.branches.$answer")
+            }
+            scene.fallbacks.forEach { (end, link) ->
+                check(link, "$prefix.decision.fallbacks.$end")
+            }
         }
     }
 }

@@ -2,9 +2,11 @@
 
 See the [package guide](../../PACKAGES.md) for Java and Kotlin imports.
 
-[market.json](market.json) contains the camera and stage for one market square sequence. Load it directly from UTF-8 text with the editor module. No server, working directory or secondary asset lookup is required to sample the plan.
+[market.json](market.json) contains the market square, its dialogue and two alternative endings. Load it directly from UTF-8 text with the editor module. No server, working directory or secondary asset lookup is required to sample the plan.
 
 ```kotlin
+import gg.grounds.cinematic.asset.SceneDocument
+
 val scene = SceneDocument.fromJson(text)
 val camera = scene.plan.sample(7.5)
 val sky = scene.plan.environment(7.5)
@@ -19,6 +21,20 @@ val exported = scene.toJson()
 - Each cue fires on arrival at its one-based point within the shot. The Kotlin and Java APIs index points from zero. The first cue sets clear weather and time of day to 1500 Minecraft ticks. Effect durationMs values use milliseconds.
 - Camera focus follows the local actor `guard`. The guard starts walking after three seconds, looks at the camera from second seven and plays the wave clip at 7.3 seconds. The host resolves the model reference, clip library and camera anchor. An event such as `demo:farewell` is a marker for the host.
 - Keep viewer identities, credentials, permissions, executable handlers, locks and undo history outside the document. The optional stage contains authored tracks only. Loading an unsupported version fails in memory and leaves the input file untouched.
+
+## Dialogue and story chapters
+
+The root ID names the entry chapter. The optional `chapters` object maps additional IDs to their own shots, stage, dialogue and exits. All chapters share the root path library. A document can contain up to 128 chapters including the entry. Cycles are allowed. The playback transition budget defaults to 64 and accepts 1–256 joins.
+
+The Minestom demo loads this file for `/story`. It presents the guard’s question at second seven. The viewer can select `gate` for a 1.5-second camera move or `square` for a cut. Both destinations retain the same guard. Commands and translations live in the host.
+
+- Each `dialogue` array contains up to 1,024 ordered lines. Use `SUBTITLE`, `NARRATOR`, `SPATIAL` or `INTERACTIVE`. A spatial line requires a speaker ID from the local stage. Passive lines must fit within the chapter and cannot overlap.
+- Each text contains an `id` for the translation catalog and a readable `fallback`. For choices, the ID also identifies the answer and follows the same naming rules as a chapter ID. The host can translate labels independently for each viewer.
+- An optional final interactive line pauses the scene. Its duration is a real-time timeout in seconds. Supply 1–16 distinct choices and a matching `decision.branches` entry for every ID. To ask another question, link to another chapter.
+- A chapter can instead use an `automatic` link at natural completion. Links accept a target chapter ID, a join mode (`CUT`, `TRAVEL` or `FADE`), a duration in seconds and a `keepActors` list. Retained roles need matching sources and references at both ends.
+- The decision rule is `INDIVIDUAL`, `MAJORITY` or `LEADER`. Participants and leader identity come from the host. Optional `decision.fallbacks` map `TIMEOUT`, `NO_MAJORITY` or `DISCONNECTED` to links. The loader validates and preserves these links. Automatic fallback playback is still pending. Cancellation and skipping never select an answer.
+
+Use `scene.graph` for playback and create a fresh dialogue track per visit from `scene.chapters`. Use the compiled plan for that chapter from `scene.graph.scenes`. The loader validates all chapters before host capability checks run.
 
 ## Checking a scene before playback
 
