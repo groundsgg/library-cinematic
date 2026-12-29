@@ -3,7 +3,7 @@ package gg.grounds.cinematic.editor
 import com.google.gson.*
 import gg.grounds.cinematic.core.*
 
-/** Drafts keep their v1/v2 layout. Published paths and sequences have distinct type tags. */
+/** Explicit codecs for editable drafts, standalone assets and portable scenes. */
 internal object AssetJson {
     private val json = GsonBuilder().setStrictness(Strictness.STRICT).setPrettyPrinting().create()
 
@@ -125,13 +125,10 @@ internal object AssetJson {
         )
     }
 
-    fun path(path: CameraPath) =
-        document(
-            "camera-path",
-            1,
-            "points",
-            path.points.map { point(it).apply { addProperty("cut", it.outgoing.cut) } },
-        )
+    private fun points(path: CameraPath) =
+        path.points.map { point(it).apply { addProperty("cut", it.outgoing.cut) } }
+
+    fun path(path: CameraPath) = document("camera-path", 1, "points", points(path))
 
     fun sequence(sequence: Cinematic) =
         document(
@@ -144,21 +141,42 @@ internal object AssetJson {
                 3
             else if (sequence.shots.any { it.pan != null }) 2 else 1,
             "shots",
-            sequence.shots.map { shot ->
-                JsonObject().apply {
-                    addProperty("path", shot.path)
-                    shot.pan?.let { add("pan", panJson(it)) }
-                    add(
-                        "cues",
-                        JsonArray().apply {
-                            shot.cues.forEach { (index, cue) ->
-                                add(event(cue).apply { addProperty("point", index + 1) })
-                            }
-                        },
-                    )
-                }
-            },
+            shots(sequence),
             stage = sequence.stage,
+        )
+
+    private fun shots(sequence: Cinematic) =
+        sequence.shots.map { shot ->
+            JsonObject().apply {
+                addProperty("path", shot.path)
+                shot.pan?.let { add("pan", panJson(it)) }
+                add(
+                    "cues",
+                    JsonArray().apply {
+                        shot.cues.forEach { (index, cue) ->
+                            add(event(cue).apply { addProperty("point", index + 1) })
+                        }
+                    },
+                )
+            }
+        }
+
+    fun scene(scene: SceneDocument): String =
+        json.toJson(
+            JsonObject().apply {
+                addProperty("type", "scene")
+                addProperty("version", 1)
+                addProperty("id", scene.id)
+                add(
+                    "paths",
+                    array(scene.paths.entries.toList()) { (id, path) ->
+                        addProperty("id", id)
+                        add("points", JsonArray().apply { points(path).forEach { add(it) } })
+                    },
+                )
+                add("shots", JsonArray().apply { shots(scene.sequence).forEach { add(it) } })
+                if (!scene.sequence.stage.empty) add("stage", stageJson(scene.sequence.stage))
+            }
         )
 
     private fun JsonElement.number(): Double {
@@ -227,6 +245,9 @@ internal object AssetJson {
             },
         )
 
+    private class UnsupportedSceneVersion(version: Double) :
+        IllegalArgumentException("Unsupported scene version: $version")
+
     private fun <T> read(source: String, type: String?, parse: (JsonObject) -> T): T {
         try {
             val root = requireNotNull(json.fromJson(source, JsonObject::class.java))
@@ -234,6 +255,7 @@ internal object AssetJson {
             else {
                 require(root.string("type") == type)
                 val version = root["version"].number()
+                if (type == "scene" && version != 1.0) throw UnsupportedSceneVersion(version)
                 require(
                     version == 1.0 ||
                         (type == "cinematic" &&
@@ -241,6 +263,8 @@ internal object AssetJson {
                 )
             }
             return parse(root)
+        } catch (e: UnsupportedSceneVersion) {
+            throw e
         } catch (e: RuntimeException) {
             throw IllegalArgumentException("Invalid ${type?:"camera draft"} document", e)
         }
@@ -270,39 +294,61 @@ internal object AssetJson {
             )
         }
 
-    fun readPath(source: String) =
-        read(source, "camera-path") { root ->
-            CameraPath(
-                root.items("points").map { p ->
-                    require(!p.has("timeline"))
-                    p.motion(p.cut())
-                }
-            )
+    fun readPath(source: String) = read(source, "camera-path") { it.cameraPath() }
+
+    private fun JsonObject.cameraPath() =
+        CameraPath(
+            items("points").map { p ->
+                require(!p.has("timeline"))
+                p.motion(p.cut())
+            }
+        )
+
+    fun readScene(source: String) =
+        read(source, "scene") { root ->
+            val fields = setOf("type", "version", "id", "paths", "shots", "stage")
+            require(fields.containsAll(root.keySet())) {
+                "Unexpected scene field"
+            }
+            val paths = mutableMapOf<String, CameraPath>()
+            for (entry in root.items("paths")) {
+                val id = entry.string("id")
+                require(paths.put(id, entry.cameraPath()) == null) { "Duplicate scene path: $id" }
+            }
+            SceneDocument(root.string("id"), paths, root.sequence())
         }
 
     fun readSequence(source: String) =
         read(source, "cinematic") { root ->
-            require(root.has("stage") == (root.integer("version") == 5))
-            Cinematic(
-                root.items("shots").map { shot ->
-                    val cues = mutableMapOf<Int, Cue>()
-                    for (event in shot.items("cues")) {
-                        require(!event.has("scene") || root["version"].number() >= 4.0)
-                        require(!event.has("effects") || root["version"].number() >= 3.0)
-                        val n = event["point"].number()
-                        require(n in 1.0..128.0 && n == n.toInt().toDouble())
-                        require(cues.put(n.toInt() - 1, event.cue()) == null)
-                    }
-                    val pan =
-                        shot["pan"]?.asJsonObject?.let { p ->
-                            require(root["version"].number() >= 2.0)
-                            p.readPan()
-                        }
-                    Shot(shot.string("path"), cues, pan)
-                },
-                root.stage(),
-            )
+            val version = requireNotNull(root.integer("version"))
+            require(root.has("stage") == (version == 5))
+            root.sequence(version)
         }
+
+    private fun JsonObject.sequence(standaloneVersion: Int? = null) =
+        Cinematic(
+            items("shots").map { shot ->
+                val cues = mutableMapOf<Int, Cue>()
+                for (event in shot.items("cues")) {
+                    require(
+                        !event.has("scene") || standaloneVersion == null || standaloneVersion >= 4
+                    )
+                    require(
+                        !event.has("effects") || standaloneVersion == null || standaloneVersion >= 3
+                    )
+                    val n = event["point"].number()
+                    require(n in 1.0..128.0 && n == n.toInt().toDouble())
+                    require(cues.put(n.toInt() - 1, event.cue()) == null)
+                }
+                val pan =
+                    shot["pan"]?.asJsonObject?.let { p ->
+                        require(standaloneVersion == null || standaloneVersion >= 2)
+                        p.readPan()
+                    }
+                Shot(shot.string("path"), cues, pan)
+            },
+            stage(),
+        )
 
     // Keep on-disk fields explicit. Reflective construction would bypass validation on native
     // hosts.
