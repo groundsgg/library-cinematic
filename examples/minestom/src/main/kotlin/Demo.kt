@@ -209,6 +209,10 @@ fun main(args: Array<String>) {
                 }
         }
     }
+    for (name in listOf("bakery", "smith")) command(name) { p ->
+        if (p.instance === world && p.isOnline)
+            active.computeIfAbsent(p) { MarketTemplate.play(p, Window(p), name == "bakery") }
+    }
     command("story") { playSequence(it, "market", false, true) }
     command("effects") { playSequence(it, "market", false, previewPack = false) }
     command("effectspack") { playSequence(it, "market", false, previewPack = true) }

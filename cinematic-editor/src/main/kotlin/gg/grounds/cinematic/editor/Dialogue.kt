@@ -150,20 +150,7 @@ class DialogueTrack(
     private var closed = false
 
     init {
-        require(lines.size <= 1024)
-        for ((i, line) in lines.withIndex()) {
-            require(
-                line.seconds <= plan.duration && (line.speaker == null || line.speaker in actors)
-            )
-            if (i > 0) {
-                val prev = lines[i - 1]
-                require(line.seconds > prev.seconds)
-                require(
-                    prev.mode == DialogueMode.INTERACTIVE ||
-                        prev.seconds + prev.duration <= line.seconds
-                )
-            }
-        }
+        validateDialogue(plan.duration, this.lines, actors.keys)
     }
 
     /** True when control belongs to a question. */
@@ -250,4 +237,19 @@ class DialogueTrack(
 
     /** Cancel any open question. Safe to repeat. */
     override fun close() = stop(ReplyKind.CANCELLED)
+}
+
+internal fun validateDialogue(duration: Double, lines: List<DialogueLine>, actors: Set<String>) {
+    require(lines.size <= 1024)
+    for ((i, line) in lines.withIndex()) {
+        require(line.seconds <= duration && (line.speaker == null || line.speaker in actors))
+        if (i > 0) {
+            val prev = lines[i - 1]
+            require(line.seconds > prev.seconds)
+            require(
+                prev.mode == DialogueMode.INTERACTIVE ||
+                    prev.seconds + prev.duration <= line.seconds
+            )
+        }
+    }
 }

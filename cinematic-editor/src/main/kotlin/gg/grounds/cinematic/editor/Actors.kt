@@ -30,7 +30,7 @@ enum class Motion {
 
 private val resource = Regex("[a-zA-Z0-9_][a-zA-Z0-9_.:/-]{0,127}")
 
-private fun coordinate(v: Vec3) = maxOf(abs(v.x), abs(v.y), abs(v.z)) <= 3e7
+internal fun coordinate(v: Vec3) = maxOf(abs(v.x), abs(v.y), abs(v.z)) <= 3e7
 
 internal fun distance(a: Vec3, b: Vec3) = hypot(hypot(a.x - b.x, a.z - b.z), a.y - b.y)
 
