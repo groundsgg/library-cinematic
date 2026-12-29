@@ -16,12 +16,16 @@ public interface CueOutput {
 }
 
 /** Advance before checking finished so cues at the last point get their full display time. */
-public class CueTrack(
+public class CueTrack
+@JvmOverloads
+constructor(
     private val plan: CompiledCinematic,
     private val output: CueOutput,
-    private val packed: Boolean = false,
+    packed: Boolean = false,
     private val filter: String? = null,
+    external: Boolean = false,
 ) {
+    private val packed = packed && !external
     /** Whether the output supports fades between sequences. */
     public val supportsFade: Boolean
         get() = packed

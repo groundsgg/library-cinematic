@@ -1,10 +1,12 @@
 package gg.grounds.cinematic.asset
 
+import gg.grounds.cinematic.actor.coordinate
 import gg.grounds.cinematic.dialogue.DialogueMode
 import gg.grounds.cinematic.dialogue.validateDialogue
 import gg.grounds.cinematic.scene.*
 import gg.grounds.cinematic.story.*
 import gg.grounds.cinematic.validation.*
+import gg.grounds.cinematic.visual.VisualRegistry
 import java.util.Collections
 
 /**
@@ -72,6 +74,18 @@ constructor(
             if (shot.path !in paths) failScene(SceneError.UNKNOWN_REFERENCE, "$.shots[$index].path")
         }
         val compiled = chapter.sequence.compile(paths::getValue)
+        chapter.audio.forEachIndexed { i, clip ->
+            if (clip.actor != null && compiled.stage.actors.none { it.id == clip.actor })
+                failScene(SceneError.UNKNOWN_REFERENCE, "$.audio[$i].actor")
+            if (clip.position != null && !coordinate(clip.position))
+                failScene(SceneError.MALFORMED, "$.audio[$i].position")
+            if (clip.end > compiled.duration + 1e-8)
+                failScene(SceneError.INVALID_TIME, "$.audio[$i].end")
+        }
+        chapter.visuals.layers.forEachIndexed { i, layer ->
+            if (layer.samples.last().seconds > compiled.duration + 1e-8)
+                failScene(SceneError.INVALID_TIME, "$.visuals[$i].keys")
+        }
         val lines = chapter.dialogue
         validateDialogue(compiled.duration, lines, compiled.stage.actors.map { it.id }.toSet())
         lines.forEachIndexed { i, line ->
@@ -97,6 +111,17 @@ constructor(
                 chapter.fallbacks,
             )
         }
+    }
+
+    /** Check every reachable or optional chapter before acquiring the camera or effects. */
+    @JvmOverloads
+    public fun checkVisuals(registry: VisualRegistry, external: Boolean = false): SceneProblem? {
+        for ((name, part) in chapters) {
+            val index = part.visuals.unsupported(registry, external) ?: continue
+            val prefix = if (name == id) "$" else "$.chapters.$name"
+            return SceneProblem(SceneError.MISSING_CAPABILITY, "$prefix.visuals[$index]")
+        }
+        return null
     }
 
     /** Encode only authored scene data as a version 1 document. */

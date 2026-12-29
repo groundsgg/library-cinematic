@@ -169,7 +169,7 @@ fun main(args: Array<String>) {
     ) {
         if (p.instance !== world || !p.isOnline || active.containsKey(p) || team.joined(p)) return
         val document =
-            if (story) {
+            if (story || previewPack != null) {
                 val result = scenes.load(id)
                 result.problem?.let {
                     p.sendMessage("Check your scene at ${it.path} (${it.code}).")
@@ -206,6 +206,11 @@ fun main(args: Array<String>) {
             p.sendMessage("Your sequence requires a different actor provider.")
             return
         }
+        val registry = marketEffects(p, previewPack ?: packed)
+        document?.checkVisuals(registry)?.let {
+            p.sendMessage("Your client cannot render the effect at ${it.path}.")
+            return
+        }
         active.computeIfAbsent(p) {
             p.sendActionBar(net.kyori.adventure.text.Component.empty())
             Playback.sequence(plan, Vec.ZERO, p, Window(p), packed)
@@ -221,8 +226,14 @@ fun main(args: Array<String>) {
                     },
                 )
                 .also { playback ->
-                    if (previewPack != null) playback.bindVisuals { marketEffects(p, previewPack) }
-                    if (document != null) {
+                    if (document != null)
+                        playback.bindVisuals {
+                            document.chapters
+                                .getValue(playback.currentScene ?: id)
+                                .visuals
+                                .open(registry)
+                        }
+                    if (story && document != null) {
                         val adapter = MarketDialogue(p)
                         fun track(chapter: String) =
                             adapter.track(
@@ -232,7 +243,13 @@ fun main(args: Array<String>) {
                                 reply.answer?.let(playback::choose)
                             }
                         playback.bindStory(document.graph, ::track)
-                        playback.bindAudio { if (it === plan) marketSounds(p, plan) else null }
+                        playback.bindAudio {
+                            marketSounds(
+                                p,
+                                it,
+                                document.chapters.getValue(playback.currentScene ?: id).audio,
+                            )
+                        }
                         playback.bindDialogue(track(document.id))
                         conversations[p] = adapter
                         playback.completion.whenComplete { _, _ ->

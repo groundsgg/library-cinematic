@@ -389,5 +389,62 @@
         "focus": []
       }
     }
-  }
+  },
+  "audio": [
+    {
+      "asset": "gate",
+      "bus": "EFFECT",
+      "start": 2.4,
+      "end": 3.3,
+      "position": [
+        36.5,
+        65.0,
+        30.0
+      ],
+      "fadeOut": 0.1
+    },
+    {
+      "asset": "step",
+      "bus": "EFFECT",
+      "start": 3.0,
+      "end": 7.0,
+      "actor": "guard",
+      "period": 0.45,
+      "volume": 0.7,
+      "fadeIn": 0.1
+    }
+  ],
+  "visuals": [
+    {
+      "required": true,
+      "providers": [
+        {
+          "channel": "PACK",
+          "id": "cinematic:vignette"
+        },
+        {
+          "channel": "PARTICLE",
+          "id": "demo:sparks"
+        }
+      ],
+      "keys": [
+        {
+          "seconds": 0.0,
+          "intensity": 0.0
+        },
+        {
+          "seconds": 2.0,
+          "intensity": 0.9
+        },
+        {
+          "seconds": 6.0,
+          "intensity": 0.9
+        },
+        {
+          "seconds": 9.0,
+          "intensity": 0.0
+        }
+      ]
+    }
+  ]
 }

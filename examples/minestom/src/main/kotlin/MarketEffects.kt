@@ -1,12 +1,8 @@
-import gg.grounds.cinematic.core.EffectKey
 import gg.grounds.cinematic.core.Pose
 import gg.grounds.cinematic.visual.VisualChannel
 import gg.grounds.cinematic.visual.VisualEffect
-import gg.grounds.cinematic.visual.VisualLayer
 import gg.grounds.cinematic.visual.VisualLease
-import gg.grounds.cinematic.visual.VisualPreset
 import gg.grounds.cinematic.visual.VisualRegistry
-import gg.grounds.cinematic.visual.VisualSession
 import kotlin.math.roundToInt
 import net.kyori.adventure.key.Key
 import net.minestom.server.entity.Player
@@ -16,22 +12,9 @@ import net.minestom.server.particle.Particle
 
 private val edge = VisualEffect(VisualChannel.PACK, "cinematic:vignette")
 private val sparks = VisualEffect(VisualChannel.PARTICLE, "demo:sparks")
-private val entrance =
-    VisualPreset(
-        VisualLayer(
-            edge,
-            listOf(
-                EffectKey(0.0, 0.0),
-                EffectKey(2.0, 0.9),
-                EffectKey(6.0, 0.9),
-                EffectKey(9.0, 0.0),
-            ),
-            listOf(sparks),
-        )
-    )
 
 /** The standalone preview owns an empty effect stack. Only opt in after loading the demo pack. */
-internal fun marketEffects(player: Player, packed: Boolean): VisualSession {
+internal fun marketEffects(player: Player, packed: Boolean): VisualRegistry {
     val registry = VisualRegistry(packed)
     registry.register(edge) {
         object : VisualLease {
@@ -83,5 +66,5 @@ internal fun marketEffects(player: Player, packed: Boolean): VisualSession {
             override fun close() {}
         }
     }
-    return entrance.open(registry)
+    return registry
 }

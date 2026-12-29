@@ -9,7 +9,8 @@ import gg.grounds.cinematic.validation.*
 /** Version 1 document envelope. Runtime bindings and callbacks never enter this codec. */
 internal object DocumentJson {
     private val json = GsonBuilder().setPrettyPrinting().create()
-    private val chapterFields = setOf("shots", "stage", "dialogue", "automatic", "decision")
+    private val chapterFields =
+        setOf("shots", "stage", "dialogue", "automatic", "decision", "audio", "visuals")
 
     @JvmSynthetic
     fun write(document: SceneDocument): String =
@@ -52,6 +53,7 @@ internal object DocumentJson {
 
     private fun chapter(part: StoryChapter) =
         AssetJson.writeSequence(part.sequence).apply {
+            MediaJson.write(this, part)
             if (part.dialogue.isNotEmpty())
                 add(
                     "dialogue",
@@ -99,18 +101,18 @@ internal object DocumentJson {
                 )
         }
 
-    private fun JsonObject.fields(allowed: Set<String>, path: String) {
+    fun JsonObject.fields(allowed: Set<String>, path: String) {
         keySet()
             .firstOrNull { it !in allowed }
             ?.let { failScene(SceneError.MALFORMED, "$path.$it") }
     }
 
-    private fun JsonElement.string(): String {
+    fun JsonElement.string(): String {
         require(asJsonPrimitive.isString)
         return asString
     }
 
-    private fun JsonObject.number(key: String): Double {
+    fun JsonObject.number(key: String): Double {
         require(get(key).asJsonPrimitive.isNumber)
         return get(key).asDouble
     }
@@ -171,6 +173,8 @@ internal object DocumentJson {
 
     private fun JsonObject.readChapter(): StoryChapter {
         val sequence = AssetJson.readChapter(this)
+        val audio = MediaJson.audio(this)
+        val visuals = MediaJson.visuals(this)
         val lines =
             sceneField("$.dialogue") {
                 get("dialogue")
@@ -179,7 +183,8 @@ internal object DocumentJson {
                     .orEmpty()
             }
         val automatic = get("automatic")?.readLink("$.automatic")
-        if (!has("decision")) return StoryChapter(sequence, lines, automatic)
+        if (!has("decision"))
+            return StoryChapter(sequence, lines, automatic, audio = audio, visuals = visuals)
         return sceneField("$.decision") {
             val decision = getAsJsonObject("decision")
             decision.fields(setOf("rule", "branches", "fallbacks"), "$.decision")
@@ -200,7 +205,7 @@ internal object DocumentJson {
                         failScene(SceneError.MALFORMED, path)
                     end to value.readLink(path)
                 }
-            StoryChapter(sequence, lines, automatic, branches, rule, fallbacks)
+            StoryChapter(sequence, lines, automatic, branches, rule, fallbacks, audio, visuals)
         }
     }
 
