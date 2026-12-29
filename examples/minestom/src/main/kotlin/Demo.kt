@@ -147,7 +147,8 @@ fun main(args: Array<String>) {
     val name = ArgumentType.Word("id")
     val pack = ArgumentType.Literal("pack")
     sequence.setDefaultExecutor { sender, _ -> sender.sendMessage("Use /sequence <id> [pack].") }
-    fun playSequence(p: Player, id: String, packed: Boolean) {
+    val conversations = ConcurrentHashMap<Player, MarketDialogue>()
+    fun playSequence(p: Player, id: String, packed: Boolean, story: Boolean = false) {
         if (p.instance !== world || !p.isOnline || active.containsKey(p)) return
         val plan =
             try {
@@ -185,8 +186,22 @@ fun main(args: Array<String>) {
                         }
                     },
                 )
+                .also { playback ->
+                    if (story) {
+                        val adapter = MarketDialogue(p)
+                        playback.bindDialogue(adapter.track(plan) {})
+                        conversations[p] = adapter
+                        playback.completion.whenComplete { _, _ ->
+                            conversations.remove(p, adapter)
+                        }
+                    }
+                }
         }
     }
+    command("story") { playSequence(it, "market", false, true) }
+    command("gate") { conversations[it]?.answer("gate") }
+    command("square") { conversations[it]?.answer("square") }
+    command("cancel") { conversations[it]?.cancel() }
     sequence.addSyntax(
         { sender, ctx -> if (sender is Player) playSequence(sender, ctx.get(name), false) },
         name,
