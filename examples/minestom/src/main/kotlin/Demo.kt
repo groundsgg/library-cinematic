@@ -16,7 +16,7 @@ import net.minestom.server.instance.block.Block
 import net.minestom.server.network.packet.server.play.*
 
 // Dedicated demo world only: the player's body stays on the spawn platform.
-private class Window(val player: Player) : DisplayCamera.Terrain {
+internal class Window(val player: Player) : DisplayCamera.Terrain {
     val world = player.instance!!
     private var center: Pair<Int, Int>? = null
     private var sent = emptySet<Pair<Int, Int>>()
@@ -95,12 +95,13 @@ fun main(args: Array<String>) {
         val offset = (spawnSlot.getAndIncrement() % 4) * 2.0
         it.player.respawnPoint = Pos(0.5 + offset, 65.0, 6.5 - offset, -45f, 0f)
     }
+    lateinit var team: TeamDemo
     fun start(
         player: Player,
         long: Boolean,
         effect: String? = null,
     ) {
-        if (player.instance !== world || !player.isOnline) return
+        if (player.instance !== world || !player.isOnline || team.joined(player)) return
         active.computeIfAbsent(player) {
             player.sendActionBar(net.kyori.adventure.text.Component.empty())
             Playback(
@@ -123,7 +124,7 @@ fun main(args: Array<String>) {
         CameraEditor(
             java.nio.file.Path.of("cinematics"),
             { it.instance === world },
-            { active.containsKey(it) },
+            { active.containsKey(it) || team.joined(it) },
         ) { player, flight ->
             active.computeIfAbsent(player) {
                 Playback(flight, Vec.ZERO, DisplayCamera(player, Window(player)))
@@ -134,6 +135,8 @@ fun main(args: Array<String>) {
             Playback.sequence(draft.compile(), Vec.ZERO, player, Window(player))
         }
     }
+    team = TeamDemo({ it.isOnline && it.instance === world && !active.containsKey(it) }, editor)
+    MinecraftServer.getCommandManager().register(team)
     MinecraftServer.getCommandManager().register(editor)
     events.addListener(PlayerPacketEvent::class.java, editor::packet)
     events.addListener(PlayerCustomClickEvent::class.java, editor::click)
@@ -155,7 +158,7 @@ fun main(args: Array<String>) {
         story: Boolean = false,
         previewPack: Boolean? = null,
     ) {
-        if (p.instance !== world || !p.isOnline || active.containsKey(p)) return
+        if (p.instance !== world || !p.isOnline || active.containsKey(p) || team.joined(p)) return
         val plan =
             try {
                 assets.load(id)
@@ -210,7 +213,7 @@ fun main(args: Array<String>) {
         }
     }
     for (name in listOf("bakery", "smith")) command(name) { p ->
-        if (p.instance === world && p.isOnline)
+        if (p.instance === world && p.isOnline && !team.joined(p))
             active.computeIfAbsent(p) { MarketTemplate.play(p, Window(p), name == "bakery") }
     }
     command("story") { playSequence(it, "market", false, true) }
@@ -239,25 +242,31 @@ fun main(args: Array<String>) {
     command("normal") { active[it]?.speed = 1.0 }
     command("fast") { active[it]?.speed = 2.0 }
     command("stopflight") { active.remove(it)?.stop() }
-    command("skip") { active.remove(it)?.skip() }
+    command("skip") { if (team.watching(it)) team.leave(it) else active.remove(it)?.skip() }
     events.addListener(PlayerInputEvent::class.java) {
-        if (it.hasPressedShiftKey()) active.remove(it.player)?.skip()
+        if (it.hasPressedShiftKey()) {
+            if (team.watching(it.player)) team.leave(it.player)
+            else active.remove(it.player)?.skip()
+        }
     }
     events.addListener(PlayerMoveEvent::class.java) {
-        if (active.containsKey(it.player)) it.isCancelled = true
+        if (active.containsKey(it.player) || team.watching(it.player)) it.isCancelled = true
     }
     events.addListener(PlayerDisconnectEvent::class.java) {
+        team.leave(it.player)
         editor.forget(it.player)
         active.remove(it.player)?.close()
     }
     events.addListener(EntityDespawnEvent::class.java) {
         (it.entity as? Player)?.let { p ->
+            team.leave(p)
             editor.forget(p)
             active.remove(p)?.close()
         }
     }
     events.addListener(PlayerTickEvent::class.java) { event ->
         val p = event.player
+        team.tick(p)
         editor.tick(p)
         val playback = active[p] ?: return@addListener
         try {

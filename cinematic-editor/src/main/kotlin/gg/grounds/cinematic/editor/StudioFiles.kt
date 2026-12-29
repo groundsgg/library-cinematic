@@ -25,6 +25,21 @@ class StudioFiles(private val directory: Path) {
 
     /** Returns null when another session owns this draft. Close the lease on exit. */
     fun claim(name: String): AutoCloseable? {
+        val lease = lock(name) ?: return null
+        try {
+            if (!SharedStudio(directory, name).occupied()) return lease
+        } catch (e: Exception) {
+            lease.close()
+            throw e
+        }
+        lease.close()
+        return null
+    }
+
+    /** Access the shared draft history behind the same document lock as [claim]. */
+    fun shared(name: String): SharedStudio = SharedStudio(directory, name)
+
+    internal fun lock(name: String): AutoCloseable? {
         require(assetId.matches(name))
         prepare()
         val path = directory.toRealPath().resolve("$name.lock")

@@ -91,21 +91,24 @@ private fun MutableList<Piece>.label(center: Vec, content: Component) {
     )
 }
 
-internal class RouteOverlay {
+/** Viewer-local camera route overlay. Keep one per viewer and clear it before detaching. */
+public class RouteOverlay {
     private val spawned = mutableMapOf<Piece, Int>()
     private var pieces = listOf<Piece>()
     private var lastPosition: Pos? = null
     private var lastDraft: CameraDraft? = null
     private var lastSelection: Int? = null
 
-    fun clear(player: Player) {
+    /** Remove the viewer’s private markers. */
+    public fun clear(player: Player) {
         if (spawned.isNotEmpty() && player.isOnline)
             player.sendPacket(DestroyEntitiesPacket(spawned.values.toList()))
         spawned.clear()
         lastPosition = null
     }
 
-    fun draw(player: Player, draft: CameraDraft, selected: Int?) {
+    /** Render a draft with an optional zero-based selection. */
+    public fun draw(player: Player, draft: CameraDraft, selected: Int?) {
         val pos = player.position
         if (lastDraft !== draft || selected != lastSelection) {
             val next = geometry(draft, selected, player.locale?.language == "de")
