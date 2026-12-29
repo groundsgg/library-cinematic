@@ -43,14 +43,34 @@ fun interface ActorProvider {
  */
 class ActorSession
 @JvmOverloads
-constructor(val stage: Stage, provider: ActorProvider, private val player: AnchorLookup? = null) :
-    AnchorLookup, AutoCloseable {
+constructor(
+    stage: Stage,
+    private val provider: ActorProvider,
+    private val player: AnchorLookup? = null,
+) : AnchorLookup, AutoCloseable {
     private val bindings = linkedMapOf<String, ActorBinding>()
     private var closed = false
 
+    var stage: Stage = stage
+        private set
+
     init {
+        transition(stage, emptySet())
+    }
+
+    /**
+     * Keep compatible roles, release all others before preparing replacements. Failure closes the
+     * session.
+     */
+    fun transition(next: Stage, keep: Set<String>) {
+        check(!closed)
+        stage.validateRoles(next, keep)
         try {
-            for (actor in stage.actors) {
+            for (id in bindings.keys.toList().asReversed()) if (id !in keep)
+                bindings.remove(id)?.close()
+            stage = next
+            for (actor in next.actors) {
+                if (actor.id in keep) continue
                 val binding = provider.prepare(actor)
                 bindings[actor.id] = binding
                 require(binding.clips.values.all { it.isFinite() && it > 0 })

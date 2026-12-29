@@ -137,3 +137,33 @@ class MarketDialogue(private val player: Player) : DialoguePort {
         }
     }
 }
+
+internal fun marketStory(entry: CompiledCinematic): StoryGraph {
+    val guard = Actor("guard", "guard", listOf(Waypoint(Vec3(36.5, 65.0, 34.5))))
+    fun ending(start: Vec3, end: Vec3, focus: Vec3, speed: Double): StoryScene {
+        val nodes =
+            listOf(
+                CameraNode(
+                    gg.grounds.cinematic.core.Point(start, focus),
+                    gg.grounds.cinematic.core.Leg(speed = speed),
+                ),
+                CameraNode(gg.grounds.cinematic.core.Point(end, focus)),
+            )
+        return StoryScene(CameraDraft(nodes, stage = Stage(listOf(guard))).compile())
+    }
+    val routes =
+        mapOf(
+            "gate" to StoryLink("gate", JoinMode.TRAVEL, 1.5, setOf("guard")),
+            "square" to StoryLink("square", keepActors = setOf("guard")),
+        )
+    return StoryGraph(
+        "market",
+        mapOf(
+            "market" to StoryScene(entry, branches = routes),
+            "gate" to
+                ending(Vec3(38.0, 67.0, 36.0), Vec3(36.5, 66.8, 31.0), Vec3(36.5, 67.0, 28.0), 1.3),
+            "square" to
+                ending(Vec3(30.0, 72.0, 40.0), Vec3(40.0, 70.0, 41.0), Vec3(36.5, 65.0, 35.0), 2.5),
+        ),
+    )
+}

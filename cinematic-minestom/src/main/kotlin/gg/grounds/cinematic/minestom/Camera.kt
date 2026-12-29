@@ -9,7 +9,10 @@ import gg.grounds.cinematic.editor.CompiledCinematic
 import gg.grounds.cinematic.editor.CueTrack
 import gg.grounds.cinematic.editor.DialogueTrack
 import gg.grounds.cinematic.editor.Environment
+import gg.grounds.cinematic.editor.JoinMode
 import gg.grounds.cinematic.editor.ReplyKind
+import gg.grounds.cinematic.editor.StoryGraph
+import gg.grounds.cinematic.editor.StoryLink
 import gg.grounds.cinematic.editor.Timeline
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -68,13 +71,13 @@ public interface SceneView : CameraView {
 public class Playback
 private constructor(
     internal val source: Any,
-    private val duration: Double,
+    private var duration: Double,
     private val sample: (Double, Aim?) -> Pose,
-    private val timeline: Timeline?,
+    private var timeline: Timeline?,
     private val onArrival: (Arrival) -> Unit,
     private val anchor: Vec,
     private val view: CameraView,
-    private val cues: CueTrack? = null,
+    private var cues: CueTrack? = null,
 ) : AutoCloseable {
     /** Play a path relative to [anchor]. Playback owns [view] and closes it on termination. */
     public constructor(
@@ -129,6 +132,89 @@ private constructor(
             Playback(plan, plan.duration, plan::sample, plan.timeline(), {}, anchor, view, track)
     }
 
+    private var plan = source as? CompiledCinematic
+    private var graph: StoryGraph? = null
+    private var joins = 0
+    private var bridge: StoryJoin? = null
+    private lateinit var displayed: Pos
+    private var dialogueFactory: ((String) -> DialogueTrack?)? = null
+
+    /** Scene owning the current timeline, or null for a standalone sequence. */
+    public var currentScene: String? = null
+        private set
+
+    /** Bind before starting. Use bindDialogue for the entry and [onEnter] for subsequent visits. */
+    @JvmOverloads
+    public fun bindStory(
+        story: StoryGraph,
+        onEnter: (String) -> DialogueTrack? = { null },
+    ): Playback {
+        check(fresh && graph == null && story.scenes.getValue(story.entry).plan === source)
+        graph = story
+        currentScene = story.entry
+        dialogueFactory = onEnter
+        return this
+    }
+
+    /**
+     * Queue one explicit answer on the viewer thread. A group outcome supersedes an unanswered
+     * local question. Resume a manually paused group separately.
+     */
+    public fun choose(answer: String): Boolean {
+        if (!shown || result != null || bridge != null) return false
+        val link = graph?.scenes?.get(currentScene)?.branches?.get(answer) ?: return false
+        guarded {
+            queue(link)
+            if (result == null && awaitingInput) dialogue?.close()
+        }
+        return result == null
+    }
+
+    private fun queue(link: StoryLink) {
+        if (++joins > checkNotNull(graph).maxTransitions) finish(Result.FAILED)
+        else bridge = StoryJoin(link, displayed, cues?.supportsFade == true)
+    }
+
+    private fun join(step: StoryJoin, delta: Double, now: Long) {
+        step.elapsed += delta
+        val t =
+            if (step.mode == JoinMode.CUT) 1.0
+            else (step.elapsed / step.link.duration).coerceAtMost(1.0)
+        if (step.mode == JoinMode.FADE && t < 0.5) {
+            cues?.bridgeFade(Math.round(40 * t).toInt())
+            return
+        }
+        if (step.destination == null) {
+            dialogue?.close()
+            if (result != null) return
+            dialogue = null
+            val target = checkNotNull(graph).scenes.getValue(step.link.target).plan
+            actors?.transition(target.stage, step.link.keepActors)
+            plan = target
+            currentScene = step.link.target
+            timeline = target.timeline()
+            duration = target.duration
+            seconds = 0.0
+            offset = 0.0
+            cues = cues?.next(target)
+            val pos = position(0.0)
+            step.destination = pos
+            if (step.mode != JoinMode.TRAVEL) view.cut(pos)
+            environment()
+        }
+        val pos = checkNotNull(step.destination)
+        when (step.mode) {
+            JoinMode.TRAVEL -> view.move(step.travel(pos, t))
+            JoinMode.FADE -> cues?.bridgeFade(Math.round(40 * (1 - t)).toInt())
+            JoinMode.CUT -> Unit
+        }
+        if (t < 1.0) return
+        dialogue = dialogueFactory?.invoke(step.link.target)
+        check(dialogue == null || dialogue?.plan === plan)
+        bridge = null
+        openScene(now, pos)
+    }
+
     private var dialogue: DialogueTrack? = null
 
     /** Attach a viewer-local track for this exact plan before the first tick. */
@@ -171,8 +257,9 @@ private constructor(
     }
 
     private fun environment() {
-        if (view is SceneView && source is CompiledCinematic && source.hasEnvironment)
-            view.environment(source.environment(seconds))
+        val active = plan ?: return
+        if (view is SceneView && active.hasEnvironment)
+            view.environment(active.environment(seconds))
     }
 
     internal val fresh: Boolean
@@ -273,6 +360,10 @@ private constructor(
             // Sample from a fixed origin until the rate changes. Adding fractional tick
             // lengths repeatedly can put the clock just short of an exact cue boundary.
             require(now - last >= 0) { "Playback clock moved backwards" }
+            bridge?.let {
+                join(it, (now - last) / 1e9 * speed, now)
+                return
+            }
             val candidate = offset + ((now - origin) / 1e9) * speed
             val elapsed = dialogue?.limit(candidate) ?: candidate
             require(elapsed.isFinite())
@@ -286,11 +377,18 @@ private constructor(
             dialogue?.frame(elapsed, now, actors)
             if (result != null) return
             if (awaitingInput) cues?.freeze(elapsed)
-            if (cut) view.cut(position(elapsed)) else view.move(position(elapsed))
+            displayed = position(elapsed)
+            if (cut) view.cut(displayed) else view.move(displayed)
             environment()
             view.advance(elapsed.coerceIn(0.0, duration))
-            if (!awaitingInput && (cues?.finished(elapsed) ?: (elapsed >= duration)))
-                finish(Result.COMPLETED)
+            if (
+                !awaitingInput &&
+                    bridge == null &&
+                    (cues?.finished(elapsed) ?: (elapsed >= duration))
+            ) {
+                val link = graph?.scenes?.get(currentScene)?.automatic
+                if (link == null) finish(Result.COMPLETED) else queue(link)
+            }
         }
     }
 
@@ -321,19 +419,24 @@ private constructor(
             if (result != null || !attached()) return
             view.show(pos)
             shown = true
-            dialogue?.frame(0.0, now, actors)
-            if (result != null) return
-            actors?.render(
-                0.0,
-                Vec3(pos.x() - anchor.x(), pos.y() - anchor.y(), pos.z() - anchor.z()),
-                dialogue?.speaker,
-            )
-            origin = now
-            previous = now
-            environment()
-            cues?.advance(0.0, paused || speed != 1.0)
-            timeline?.advanceTo(0.0, ::dispatch)
+            openScene(now, pos)
         }
+    }
+
+    private fun openScene(now: Long, pos: Pos) {
+        displayed = pos
+        dialogue?.frame(0.0, now, actors)
+        if (result != null) return
+        actors?.render(
+            0.0,
+            Vec3(pos.x() - anchor.x(), pos.y() - anchor.y(), pos.z() - anchor.z()),
+            dialogue?.speaker,
+        )
+        origin = now
+        previous = now
+        environment()
+        cues?.advance(0.0, paused || speed != 1.0)
+        timeline?.advanceTo(0.0, ::dispatch)
     }
 
     private inline fun <T> guarded(action: () -> T): T {
@@ -350,12 +453,12 @@ private constructor(
     }
 
     private fun position(time: Double): Pos {
-        if (source is CompiledCinematic)
-            check(source.stage.actors.isEmpty() || actors != null) {
+        val active = plan
+        if (active != null)
+            check(active.stage.actors.isEmpty() || actors != null) {
                 "Bind an actor provider before playing a cast"
             }
-        val pose =
-            if (source is CompiledCinematic) source.sample(time, aim, actors) else sample(time, aim)
+        val pose = active?.sample(time, aim, actors) ?: sample(time, aim)
         if (shown) actors?.render(time.coerceIn(0.0, duration), pose.position, dialogue?.speaker)
         val p = pose.position
         val target = pose.lookAt
