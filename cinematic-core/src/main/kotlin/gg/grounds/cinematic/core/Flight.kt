@@ -44,6 +44,8 @@ constructor(
     private val points = points.toList()
     private val legs = legs.toList()
     private val arcs: List<Arc>
+    private val entrySlope = DoubleArray(legs.size)
+    private val exitSlope = DoubleArray(legs.size)
     /** Elapsed seconds at each point before its hold. The first entry is zero. */
     public val arrivals: List<Double>
     /** Length in seconds including the last hold. */
@@ -76,6 +78,27 @@ constructor(
                 for (i in flexible) times[i] *= factor
             }
         }
+        // Match physical speed across smooth waypoints after all duration scaling.
+        // The harmonic mean gives normalized Hermite slopes in [0, 2], so even a
+        // large speed change cannot cause overshoot or reverse motion.
+        for (i in 1 until legs.size) {
+            val left = legs[i - 1]
+            val right = legs[i]
+            if (
+                points[i].holdSeconds > 0 ||
+                    left.cut ||
+                    right.cut ||
+                    left.easing != Easing.SMOOTHSTEP ||
+                    right.easing != Easing.SMOOTHSTEP
+            )
+                continue
+            val incoming = arcs[i - 1].length / times[i - 1]
+            val outgoing = arcs[i].length / times[i]
+            if (!incoming.isFinite() || !outgoing.isFinite() || incoming == 0.0 || outgoing == 0.0)
+                continue
+            exitSlope[i - 1] = 2.0 / (1.0 + incoming / outgoing)
+            entrySlope[i] = 2.0 / (1.0 + outgoing / incoming)
+        }
         val starts = mutableListOf(0.0)
         for (i in times.indices) {
             val departure = starts.last() + points[i].holdSeconds
@@ -86,6 +109,13 @@ constructor(
         arrivals = java.util.Collections.unmodifiableList(starts)
         duration = starts.last() + points.last().holdSeconds
         require(duration.isFinite()) { "Invalid flight duration" }
+    }
+
+    private fun progress(i: Int, u: Double): Double {
+        if (legs[i].easing == Easing.CONSTANT) return u
+        val smooth = Easing.SMOOTHSTEP.progress(u)
+        val correction = u * (1 - u) * ((1 - u) * entrySlope[i] - u * exitSlope[i])
+        return (smooth + correction).coerceIn(0.0, 1.0)
     }
 
     /** Samples the recorded pose at [seconds], clamped to the flight including its final hold. */
@@ -106,7 +136,7 @@ constructor(
         val departure = arrivals[i] + p.holdSeconds
         val t =
             if (i == legs.size || legs[i].cut || seconds <= departure) 0.0
-            else legs[i].easing.progress((seconds - departure) / (arrivals[i + 1] - departure))
+            else progress(i, (seconds - departure) / (arrivals[i + 1] - departure))
         val position = if (t == 0.0) p.position else arcs[i].sample(t)
         val target = aim?.target(seconds.coerceIn(0.0, duration), position)
         if (target != null && position.distance(target) > 1e-9) return Pose(position, target)

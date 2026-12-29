@@ -11,6 +11,36 @@ class FlightTest {
         Point(Vec3(x, 0.0, z), target, hold)
 
     @Test
+    fun smoothPointsCarryVelocityAcrossUnequalLegs() {
+        val points = listOf(point(0.0), point(8.0), point(12.0), point(16.0))
+        val flight =
+            Flight(
+                points,
+                listOf(2.0, 4.0, 4.0).map { Leg(seconds = it, easing = Easing.SMOOTHSTEP) },
+            )
+        assertEquals(listOf(0.0, 2.0, 6.0, 10.0), flight.arrivals)
+        for ((time, speed) in listOf(2.0 to 1.6, 6.0 to 1.0)) {
+            fun x(t: Double) = flight.sample(t).position.x
+            assertEquals(speed, (x(time) - x(time - .001)) / .001, .01)
+            assertEquals(speed, (x(time + .001) - x(time)) / .001, .01)
+            assertTrue(x(time + .05) - x(time - .05) > .09)
+        }
+    }
+
+    @Test
+    fun smoothRunsStopForHoldsAndCuts() {
+        val smooth = Leg(seconds = 1.0, easing = Easing.SMOOTHSTEP)
+        val flight =
+            Flight(
+                listOf(point(0.0), point(1.0, hold = 1.0), point(2.0), point(3.0), point(4.0)),
+                listOf(smooth, smooth, smooth.copy(cut = true), smooth),
+            )
+        for (t in listOf(.999, 1.5, 2.001)) assertEquals(1.0, flight.sample(t).position.x, .00001)
+        for (t in listOf(2.999, 3.8)) assertEquals(2.0, flight.sample(t).position.x, .00001)
+        assertEquals(3.0, flight.sample(4.001).position.x, .00001)
+    }
+
+    @Test
     fun scalesOnlyFlexibleSegments() {
         val flight =
             Flight(

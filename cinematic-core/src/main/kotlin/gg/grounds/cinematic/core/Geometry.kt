@@ -37,7 +37,10 @@ public enum class Curve {
 public enum class Easing {
     /** Linear progress over time. */
     CONSTANT,
-    /** Ease in and out with zero slope at each boundary. */
+    /**
+     * Ease in and out. Consecutive smooth flight legs share speed at unheld waypoints. Other
+     * intervals ease to rest at both ends.
+     */
     SMOOTHSTEP;
 
     internal fun progress(u: Double): Double =
