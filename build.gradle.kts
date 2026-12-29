@@ -1,3 +1,4 @@
+import java.util.zip.ZipFile
 import org.jetbrains.dokka.gradle.DokkaExtension
 import org.jetbrains.dokka.gradle.tasks.DokkaGeneratePublicationTask
 
@@ -100,11 +101,46 @@ spotless {
         googleJavaFormat()
     }
     kotlin {
-        target("cinematic-*/src/**/*.kt", "examples/minestom/src/**/*.kt")
+        target(
+            "cinematic-*/src/**/*.kt",
+            "examples/minestom/src/**/*.kt",
+            "examples/kotlin/src/**/*.kt",
+        )
         ktfmt("0.63").kotlinlangStyle()
     }
     kotlinGradle {
         target("*.gradle.kts", "cinematic-*/*.gradle.kts", "examples/*/*.gradle.kts")
         ktfmt("0.63").kotlinlangStyle()
+    }
+}
+
+tasks.register("verifyDemoArchives") {
+    group = "verification"
+    description = "Check sources and Dokka pages in the locally published Maven modules."
+    val publishedVersion = project.version.toString()
+    val repo = layout.buildDirectory.dir("demo-repo/gg/grounds")
+    val expected =
+        mapOf(
+            "cinematic-core" to ("core/Flight.kt" to "core/Flight.html"),
+            "cinematic-editor" to ("asset/SceneDocument.kt" to "asset/SceneDocument.html"),
+            "cinematic-minestom" to
+                ("minestom/playback/Camera.kt" to "minestom/playback/Playback.html"),
+        )
+    dependsOn(expected.keys.map { ":$it:publishAllPublicationsToDemoRepository" })
+    doLast {
+        for ((module, paths) in expected) {
+            for ((classifier, file) in
+                listOf("sources" to paths.first, "javadoc" to paths.second)) {
+                val archive =
+                    repo
+                        .get()
+                        .file("$module/$publishedVersion/$module-$publishedVersion-$classifier.jar")
+                        .asFile
+                ZipFile(archive).use { zip ->
+                    val entry = zip.getEntry("gg/grounds/cinematic/$file")
+                    check(entry != null && entry.size > 0) { "Missing $file in $archive" }
+                }
+            }
+        }
     }
 }

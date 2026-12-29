@@ -19,6 +19,6 @@ val cinematicVersion =
             }
         )
 
-dependencies { implementation("gg.grounds:cinematic-core:${cinematicVersion.get()}") }
+dependencies { implementation("gg.grounds:cinematic-editor:${cinematicVersion.get()}") }
 
 application { mainClass.set("CameraDemo") }
