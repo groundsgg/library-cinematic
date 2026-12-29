@@ -3,6 +3,7 @@ package gg.grounds.cinematic.editor
 import com.google.gson.Gson
 import java.nio.file.*
 import java.util.UUID
+import java.util.function.LongSupplier
 
 /**
  * One committed change. Revision zero is the initial draft.
@@ -14,7 +15,7 @@ import java.util.UUID
  * @property restores Historical revision copied into a new head.
  */
 @ConsistentCopyVisibility
-data class StudioRevision
+public data class StudioRevision
 internal constructor(
     val number: Long,
     val author: UUID,
@@ -31,10 +32,10 @@ internal constructor(
  * @property startedAt Epoch milliseconds, or null while paused.
  */
 @ConsistentCopyVisibility
-data class SharedPreview
+public data class SharedPreview
 internal constructor(val owner: UUID, val position: Double, val startedAt: Long?) {
     /** Sample the same frame on any host, independently of polling latency. */
-    fun seconds(nowMillis: Long): Double =
+    public fun seconds(nowMillis: Long): Double =
         position + (startedAt?.let { (nowMillis - it).coerceAtLeast(0L) / 1000.0 } ?: 0.0)
 }
 
@@ -46,16 +47,16 @@ internal constructor(val owner: UUID, val position: Double, val startedAt: Long?
  * @property presence Viewer IDs mapped to owned point indices, null for observers.
  * @property preview Current transport, if active.
  */
-class StudioSnapshot
+public class StudioSnapshot
 internal constructor(
-    val revision: Long,
-    val draft: CameraDraft,
-    val presence: Map<UUID, Int?>,
-    val preview: SharedPreview?,
+    public val revision: Long,
+    public val draft: CameraDraft,
+    public val presence: Map<UUID, Int?>,
+    public val preview: SharedPreview?,
 )
 
 /** Refresh before retrying a conflicting operation. No draft change was published. */
-class StudioConflict internal constructor(message: String) : IllegalStateException(message)
+public class StudioConflict internal constructor(message: String) : IllegalStateException(message)
 
 /**
  * Shared workspace on a trusted filesystem supporting process locks and atomic sibling renames. Use
@@ -64,11 +65,11 @@ class StudioConflict internal constructor(message: String) : IllegalStateExcepti
  * Snapshots are separate from personal drafts and published assets. Retain the history directory
  * with its manifest when backing up. Never remove lock files while hosts are active.
  */
-class SharedStudio
+public class SharedStudio
 internal constructor(
     private val directory: Path,
     private val name: String,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: LongSupplier = LongSupplier(System::currentTimeMillis),
 ) {
     init {
         require(assetId.matches(name))
@@ -102,9 +103,10 @@ internal constructor(
         return requireNotNull(gson.fromJson(Files.readString(manifest), State::class.java))
     }
 
+    @JvmSynthetic
     internal fun occupied(): Boolean =
         !Files.notExists(manifest, LinkOption.NOFOLLOW_LINKS) &&
-            read().members.any { it.expires > now() }
+            read().members.any { it.expires > now.asLong }
 
     private fun atomic(path: Path, text: String) {
         val tmp = Files.createTempFile(root, "pending-", ".tmp")
@@ -129,6 +131,7 @@ internal constructor(
         atomic(path(meta.number), gson.toJson(meta) + "\n" + json)
     }
 
+    @JvmSynthetic
     internal fun metadata(number: Long): StudioRevision =
         Files.newBufferedReader(path(number)).use {
             gson.fromJson(it.readLine(), StudioRevision::class.java).also { m ->
@@ -136,6 +139,7 @@ internal constructor(
             }
         }
 
+    @JvmSynthetic
     internal fun load(number: Long): CameraDraft =
         CameraDraft.fromJson(Files.readString(path(number)).substringAfter('\n'))
 
@@ -151,7 +155,7 @@ internal constructor(
 
     private fun <T> transaction(initial: Pair<UUID, CameraDraft>?, action: (State, Long) -> T): T =
         acquire().use {
-            val time = now()
+            val time = now.asLong
             val state =
                 if (Files.notExists(manifest, LinkOption.NOFOLLOW_LINKS)) {
                     requireNotNull(initial)
@@ -180,7 +184,7 @@ internal constructor(
      * Join or create. Only the first successful join supplies the seed. Poll at least every five
      * seconds.
      */
-    fun join(user: UUID, seed: CameraDraft): StudioSession =
+    public fun join(user: UUID, seed: CameraDraft): StudioSession =
         transaction(user to seed) { state, time ->
             if (state.members.any { it.user == user }) throw StudioConflict("Already connected")
             val token = UUID.randomUUID()
@@ -188,6 +192,7 @@ internal constructor(
             StudioSession(this, user, token)
         }
 
+    @JvmSynthetic
     internal fun <T> access(token: UUID, action: (State, Member) -> T): T =
         transaction(null) { state, time ->
             val member =
@@ -196,6 +201,7 @@ internal constructor(
             action(state, member)
         }
 
+    @JvmSynthetic
     internal fun leave(token: UUID) =
         transaction(null) { state, _ ->
             val member = state.members.find { it.token == token } ?: return@transaction
@@ -203,6 +209,7 @@ internal constructor(
             if (state.preview?.owner == member.user) state.preview = null
         }
 
+    @JvmSynthetic
     internal fun commit(state: State, meta: StudioRevision, draft: CameraDraft) {
         // Publish the revision before its pointer. A crash can only leave an unreferenced file.
         write(meta, draft)
@@ -222,9 +229,12 @@ internal constructor(
  *
  * @property user Authenticated author ID.
  */
-class StudioSession
-internal constructor(private val store: SharedStudio, val user: UUID, private val token: UUID) :
-    AutoCloseable {
+public class StudioSession
+internal constructor(
+    private val store: SharedStudio,
+    public val user: UUID,
+    private val token: UUID,
+) : AutoCloseable {
     private var cached: Pair<Long, CameraDraft>? = null
     private var closed = false
 
@@ -237,7 +247,7 @@ internal constructor(private val store: SharedStudio, val user: UUID, private va
     }
 
     /** Refresh presence and receive remote edits. Unchanged drafts reuse the same snapshot. */
-    fun poll(): StudioSnapshot =
+    public fun poll(): StudioSnapshot =
         store.access(token) { state, _ ->
             StudioSnapshot(
                 state.head,
@@ -250,7 +260,7 @@ internal constructor(private val store: SharedStudio, val user: UUID, private va
         }
 
     /** Take one node, releasing the previous one only on success. Null releases ownership. */
-    fun select(expected: Long, point: Int?) =
+    public fun select(expected: Long, point: Int?): Unit =
         store.access(token) { state, member ->
             requireHead(state, expected)
             if (point != null) {
@@ -264,7 +274,7 @@ internal constructor(private val store: SharedStudio, val user: UUID, private va
     /**
      * Merge independent edits. Reject stale changes to this point even after an intervening undo.
      */
-    fun edit(expected: Long, point: Int, node: CameraNode): Long =
+    public fun edit(expected: Long, point: Int, node: CameraNode): Long =
         store.access(token) { state, member ->
             if (member.point != point) throw StudioConflict("Select the point first")
             if (expected !in (state.changed[point] ?: state.barrier)..state.head)
@@ -281,7 +291,7 @@ internal constructor(private val store: SharedStudio, val user: UUID, private va
     }
 
     /** Undo the latest remaining personal edit without reverting someone else's work. */
-    fun undo(expected: Long): Long =
+    public fun undo(expected: Long): Long =
         store.access(token) { state, member ->
             requireHead(state, expected)
             val reversed = mutableSetOf<Long>()
@@ -307,7 +317,7 @@ internal constructor(private val store: SharedStudio, val user: UUID, private va
 
     /** Newest first. Pass the last returned number minus one as the next [through]. */
     @JvmOverloads
-    fun history(through: Long = Long.MAX_VALUE, limit: Int = 20): List<StudioRevision> =
+    public fun history(through: Long = Long.MAX_VALUE, limit: Int = 20): List<StudioRevision> =
         store.access(token) { state, _ ->
             require(limit in 1..100)
             (minOf(through, state.head) downTo 0L).take(limit).map(store::metadata)
@@ -317,7 +327,7 @@ internal constructor(private val store: SharedStudio, val user: UUID, private va
      * Restore as a new head. Other viewers must release their nodes first. Starts a new undo
      * boundary.
      */
-    fun restore(expected: Long, number: Long): Long =
+    public fun restore(expected: Long, number: Long): Long =
         store.access(token) { state, member ->
             requireHead(state, expected)
             require(number in 0 until state.head)
@@ -332,7 +342,7 @@ internal constructor(private val store: SharedStudio, val user: UUID, private va
         }
 
     /** Start, pause, seek or resume. Only the active controller can replace the transport. */
-    fun preview(expected: Long, position: Double, startedAt: Long?) =
+    public fun preview(expected: Long, position: Double, startedAt: Long?): Unit =
         store.access(token) { state, _ ->
             requireHead(state, expected)
             val plan = current(state).compile()
@@ -344,7 +354,7 @@ internal constructor(private val store: SharedStudio, val user: UUID, private va
         }
 
     /** Stop shared playback without altering the draft. */
-    fun stop(expected: Long) =
+    public fun stop(expected: Long): Unit =
         store.access(token) { state, _ ->
             requireHead(state, expected)
             if (state.preview?.owner?.let { it != user } == true)

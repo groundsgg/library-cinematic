@@ -4,7 +4,7 @@ import gg.grounds.cinematic.core.Vec3 as Vec
 import kotlin.math.*
 
 /** Suggested block materials for the path, focus and endpoints. */
-enum class Tint {
+public enum class Tint {
     DIAMOND_BLOCK,
     GOLD_BLOCK,
     LIME_CONCRETE,
@@ -12,7 +12,7 @@ enum class Tint {
 }
 
 /** Label role used by the host for styling and localization. */
-enum class Kind {
+public enum class Kind {
     START,
     END,
     POINT,
@@ -21,9 +21,9 @@ enum class Kind {
 }
 
 /** A viewer-local render primitive. The host owns display lifetimes. */
-sealed interface RoutePart {
+public sealed interface RoutePart {
     /** World-space anchor for distance culling. */
-    val center: Vec
+    public val center: Vec
 }
 
 /**
@@ -34,9 +34,14 @@ sealed interface RoutePart {
  * @property width Thickness in blocks.
  * @property tint Suggested material.
  */
-class Beam(val a: Vec, val b: Vec, val width: Double, val tint: Tint) : RoutePart {
+public class Beam(
+    public val a: Vec,
+    public val b: Vec,
+    public val width: Double,
+    public val tint: Tint,
+) : RoutePart {
     /** Midpoint of the segment. */
-    override val center = a.lerp(b, 0.5)
+    override val center: Vec = a.lerp(b, 0.5)
 }
 
 /**
@@ -48,12 +53,12 @@ class Beam(val a: Vec, val b: Vec, val width: Double, val tint: Tint) : RoutePar
  * @property arrival Selected point arrival time in seconds.
  * @property travel Travel seconds excluding the previous hold.
  */
-class Label(
+public class Label(
     override val center: Vec,
-    val kind: Kind,
-    val number: Int = 0,
-    val arrival: Double = 0.0,
-    val travel: Double = 0.0,
+    public val kind: Kind,
+    public val number: Int = 0,
+    public val arrival: Double = 0.0,
+    public val travel: Double = 0.0,
 ) : RoutePart
 
 private val cyan = Tint.DIAMOND_BLOCK
@@ -105,11 +110,11 @@ private fun MutableList<RoutePart>.focus(point: Vec, target: Vec) {
  * Builds path beams and labels. Pass a zero-based [selected] index for a target and timing details
  * or null for an overview.
  */
-fun routeGeometry(draft: CameraDraft, selected: Int?): List<RoutePart> =
+public fun routeGeometry(draft: CameraDraft, selected: Int?): List<RoutePart> =
     routeGeometry(draft, selected, true, true)
 
 /** Keep the selected sightline independent of camera path visibility. */
-fun routeGeometry(
+public fun routeGeometry(
     draft: CameraDraft,
     selected: Int?,
     path: Boolean,
@@ -190,7 +195,7 @@ fun routeGeometry(
 }
 
 /** Eight edges of a perspective camera guide. The vertical fallback avoids a zero cross product. */
-fun frustum(eye: Vec, target: Vec): List<Beam> {
+public fun frustum(eye: Vec, target: Vec): List<Beam> {
     require(eye.distance(target) > 1e-8)
     val forward = target.sub(eye).normalize()
     val right = forward.cross(if (abs(forward.y) > .999) Vec(0.0, 0.0, 1.0) else up).normalize()

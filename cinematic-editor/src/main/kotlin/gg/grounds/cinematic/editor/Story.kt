@@ -3,7 +3,7 @@ package gg.grounds.cinematic.editor
 import java.util.Collections
 
 /** How a cast and camera move between sequences. */
-enum class JoinMode {
+public enum class JoinMode {
     /** Jump immediately. */
     CUT,
     /** Fade through black with pack support, otherwise cut. */
@@ -19,14 +19,14 @@ enum class JoinMode {
  * @property mode Camera join.
  * @property duration Total join time in seconds.
  */
-class StoryLink(
-    val target: String,
-    val mode: JoinMode = JoinMode.CUT,
-    val duration: Double = if (mode == JoinMode.CUT) 0.0 else 1.0,
+public class StoryLink(
+    public val target: String,
+    public val mode: JoinMode = JoinMode.CUT,
+    public val duration: Double = if (mode == JoinMode.CUT) 0.0 else 1.0,
     keepActors: Set<String> = emptySet(),
 ) {
     /** Role IDs whose renderer and world leases survive this join. */
-    val keepActors: Set<String> = Collections.unmodifiableSet(keepActors.toSet())
+    public val keepActors: Set<String> = Collections.unmodifiableSet(keepActors.toSet())
 
     init {
         require(if (mode == JoinMode.CUT) duration == 0.0 else duration.isFinite() && duration > 0)
@@ -39,13 +39,13 @@ class StoryLink(
  * @property plan Compiled sequence.
  * @property automatic Optional link on natural completion.
  */
-class StoryScene(
-    val plan: CompiledCinematic,
-    val automatic: StoryLink? = null,
+public class StoryScene(
+    public val plan: CompiledCinematic,
+    public val automatic: StoryLink? = null,
     branches: Map<String, StoryLink> = emptyMap(),
 ) {
     /** Links indexed by host answer ID. No implicit default. */
-    val branches: Map<String, StoryLink> = Collections.unmodifiableMap(branches.toMap())
+    public val branches: Map<String, StoryLink> = Collections.unmodifiableMap(branches.toMap())
 
     init {
         require(automatic == null || branches.isEmpty())
@@ -59,9 +59,13 @@ class StoryScene(
  * @property entry Initial scene ID.
  * @property maxTransitions Fail before taking another link after this many joins.
  */
-class StoryGraph(val entry: String, scenes: Map<String, StoryScene>, val maxTransitions: Int = 64) {
+public class StoryGraph(
+    public val entry: String,
+    scenes: Map<String, StoryScene>,
+    public val maxTransitions: Int = 64,
+) {
     /** Immutable index of all reachable and optional scenes. */
-    val scenes: Map<String, StoryScene> = Collections.unmodifiableMap(scenes.toMap())
+    public val scenes: Map<String, StoryScene> = Collections.unmodifiableMap(scenes.toMap())
 
     init {
         require(entry in scenes && maxTransitions in 1..256 && scenes.keys.all(assetId::matches))
@@ -73,6 +77,7 @@ class StoryGraph(val entry: String, scenes: Map<String, StoryScene>, val maxTran
     }
 }
 
+@JvmSynthetic
 internal fun Stage.validateRoles(next: Stage, keep: Set<String>) {
     for (id in keep) {
         val role = requireNotNull(actors.find { it.id == id })
@@ -85,7 +90,7 @@ internal fun Stage.validateRoles(next: Stage, keep: Set<String>) {
 }
 
 /** Who can select the next link. */
-enum class DecisionRule {
+public enum class DecisionRule {
     /** One participant. */
     INDIVIDUAL,
     /** More than half of all connected participants must agree. */
@@ -95,7 +100,7 @@ enum class DecisionRule {
 }
 
 /** Terminal event for a single question. */
-enum class DecisionEnd {
+public enum class DecisionEnd {
     /** A valid choice has won. */
     SELECTED,
     /** All votes received without a strict majority. */
@@ -108,19 +113,27 @@ enum class DecisionEnd {
     CANCELLED,
 }
 
+/** Synchronous result of one decision on the thread driving the round. */
+public fun interface DecisionListener {
+    /** Called once on the resolving thread. Only [DecisionEnd.SELECTED] carries an answer ID. */
+    public fun resolved(reason: DecisionEnd, answer: String?)
+}
+
 /**
  * Tick-thread ballot. Use stable participant IDs. Supply monotonic nanoseconds to each operation.
  * Call [tick] even without votes. On disconnect the ballot is discarded and the quorum recomputed.
  * Call [cancel] before skipping the group. The callback runs once with a non-null answer only for
  * [DecisionEnd.SELECTED]. Forward it to each remaining viewer on their tick thread.
  */
-class DecisionRound(
+public class DecisionRound
+@JvmOverloads
+constructor(
     private val rule: DecisionRule,
     participants: Set<String>,
     choices: Set<String>,
     private val deadlineNanos: Long,
     private val leader: String? = null,
-    private val outcome: (DecisionEnd, String?) -> Unit,
+    private val outcome: DecisionListener,
 ) {
     private val voters = participants.toMutableSet()
     private val options = choices.toSet()
@@ -135,7 +148,7 @@ class DecisionRound(
     }
 
     /** Accept at most one vote per eligible participant before the exclusive deadline. */
-    fun vote(id: String, answer: String, now: Long): Boolean {
+    public fun vote(id: String, answer: String, now: Long): Boolean {
         tick(now)
         if (
             done ||
@@ -151,7 +164,7 @@ class DecisionRound(
     }
 
     /** Remove a participant permanently. A missing leader never delegates implicitly. */
-    fun disconnect(id: String, now: Long) {
+    public fun disconnect(id: String, now: Long) {
         tick(now)
         if (done || !voters.remove(id)) return
         votes.remove(id)
@@ -159,12 +172,12 @@ class DecisionRound(
     }
 
     /** Expire before processing any event at the deadline. */
-    fun tick(now: Long) {
+    public fun tick(now: Long) {
         if (!done && now - deadlineNanos >= 0) end(DecisionEnd.TIMEOUT)
     }
 
     /** Close without choosing a link. */
-    fun cancel() {
+    public fun cancel() {
         if (!done) end(DecisionEnd.CANCELLED)
     }
 
@@ -178,6 +191,6 @@ class DecisionRound(
 
     private fun end(reason: DecisionEnd, answer: String? = null) {
         done = true
-        outcome(reason, answer)
+        outcome.resolved(reason, answer)
     }
 }

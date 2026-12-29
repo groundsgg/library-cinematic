@@ -17,7 +17,7 @@ constructor(
     public val outgoing: Leg = Leg(),
     public val cue: Cue = Cue(),
 ) {
-    internal val motion = PathPoint(point, outgoing)
+    @get:JvmSynthetic internal val motion = PathPoint(point, outgoing)
 }
 
 /**
@@ -31,8 +31,8 @@ public class CameraDraft
 @JvmOverloads
 constructor(
     nodes: List<CameraNode> = emptyList(),
-    val pan: Pan? = null,
-    val stage: Stage = Stage(),
+    public val pan: Pan? = null,
+    public val stage: Stage = Stage(),
 ) {
     /** Ordered nodes detached from the input list. */
     public val nodes: List<CameraNode> = java.util.Collections.unmodifiableList(nodes.toList())
@@ -71,7 +71,7 @@ constructor(
     }
 
     /** Keep key times proportional when a spatial or timing edit changes the total duration. */
-    fun withNodes(next: List<CameraNode>): CameraDraft {
+    public fun withNodes(next: List<CameraNode>): CameraDraft {
         val edited = CameraDraft(next, stage = stage)
         if (pan == null || edited.flight == null) return edited
         val before = requireNotNull(flight).duration
@@ -102,7 +102,7 @@ constructor(
  * Synchronous store for trusted local drafts. Scope the directory and enforce overwrite permissions
  * in the host.
  */
-class DraftFiles(private val directory: Path) {
+public class DraftFiles(private val directory: Path) {
     private fun file(name: String): Path {
         require(assetId.matches(name)) {
             "Use 1–48 lowercase letters, digits, underscores or hyphens."
@@ -111,14 +111,14 @@ class DraftFiles(private val directory: Path) {
     }
 
     /** Checks for an entry at the validated [name] without following its final link. */
-    fun exists(name: String): Boolean = Files.exists(file(name), LinkOption.NOFOLLOW_LINKS)
+    public fun exists(name: String): Boolean = Files.exists(file(name), LinkOption.NOFOLLOW_LINKS)
 
     /**
      * Atomically replaces the named draft using a sibling temporary file.
      *
      * @throws java.io.IOException if the filesystem cannot write or atomically replace the file.
      */
-    fun save(name: String, draft: CameraDraft) {
+    public fun save(name: String, draft: CameraDraft) {
         val target = file(name)
         Files.createDirectories(directory)
         val tmp = Files.createTempFile(directory, "draft-", ".tmp")
@@ -142,7 +142,7 @@ class DraftFiles(private val directory: Path) {
      *
      * @throws IllegalArgumentException for missing, oversized or malformed drafts.
      */
-    fun load(name: String): CameraDraft {
+    public fun load(name: String): CameraDraft {
         val target = file(name)
         require(
             Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) && Files.size(target) <= 262144

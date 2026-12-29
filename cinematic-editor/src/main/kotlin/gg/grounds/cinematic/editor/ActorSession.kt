@@ -4,21 +4,21 @@ import gg.grounds.cinematic.core.*
 import kotlin.math.*
 
 /** A viewer-specific copy or an authorized, exclusive lease of a world actor. */
-interface ActorBinding : AutoCloseable {
+public interface ActorBinding : AutoCloseable {
     /** Supported clip IDs and positive durations in seconds. */
-    val clips: Map<String, Double>
+    public val clips: Map<String, Double>
 
     /**
      * Resolve a model-specific anchor in scene space for this pose, or return null for standard
      * anchors.
      */
-    fun anchor(name: String, root: RootPose): Vec3? = null
+    public fun anchor(name: String, root: RootPose): Vec3? = null
 
     /** Return true for a speaking interval on the host's dialogue track. */
-    fun speaking(seconds: Double): Boolean = false
+    public fun speaking(seconds: Double): Boolean = false
 
     /** Apply an absolute pose without advancing a second clock or firing sound cues. */
-    fun render(root: RootPose, clip: ClipPose, head: Pose)
+    public fun render(root: RootPose, clip: ClipPose, head: Pose)
 
     /** Remove the copy or restore the shared character and release ownership. */
     override fun close()
@@ -28,9 +28,9 @@ interface ActorBinding : AutoCloseable {
  * Optional adapter for a single viewer. Resolve assets and authorize world actors before publishing
  * anything.
  */
-fun interface ActorProvider {
+public fun interface ActorProvider {
     /** Prepare a hidden binding. Throw if a source is missing, denied or already controlled. */
-    fun prepare(actor: Actor): ActorBinding
+    public fun prepare(actor: Actor): ActorBinding
 }
 
 /**
@@ -41,7 +41,7 @@ fun interface ActorProvider {
  * @param provider Host-specific renderer and access policy.
  * @param player Optional scene-space lookup for a live player.
  */
-class ActorSession
+public class ActorSession
 @JvmOverloads
 constructor(
     stage: Stage,
@@ -51,7 +51,7 @@ constructor(
     private val bindings = linkedMapOf<String, ActorBinding>()
     private var closed = false
 
-    var stage: Stage = stage
+    public var stage: Stage = stage
         private set
 
     init {
@@ -62,7 +62,7 @@ constructor(
      * Keep compatible roles, release all others before preparing replacements. Failure closes the
      * session.
      */
-    fun transition(next: Stage, keep: Set<String>) {
+    public fun transition(next: Stage, keep: Set<String>) {
         check(!closed)
         stage.validateRoles(next, keep)
         try {
@@ -98,7 +98,7 @@ constructor(
      * origin.
      */
     @JvmOverloads
-    fun render(seconds: Double, camera: Vec3, speaker: String? = null) {
+    public fun render(seconds: Double, camera: Vec3, speaker: String? = null) {
         check(!closed)
         val lookup = AnchorLookup { target, name, time ->
             if (target == "camera") camera else find(target, name, time)

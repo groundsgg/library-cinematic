@@ -1,7 +1,10 @@
 package gg.grounds.cinematic.editor
 
+import java.util.function.BiConsumer
+import java.util.function.Consumer
+
 /** Changes take effect on arrival, before the point's hold. */
-enum class Grade {
+public enum class Grade {
     KEEP,
     CLEAR,
     WARM,
@@ -11,7 +14,7 @@ enum class Grade {
 }
 
 /** A fade to or from black, or a letterbox animation. NONE leaves ongoing transitions alone. */
-enum class Transition {
+public enum class Transition {
     NONE,
     FADE_IN,
     FADE_OUT,
@@ -20,7 +23,7 @@ enum class Transition {
 }
 
 /** Named sound presets. NONE emits no sound. */
-enum class CueSound {
+public enum class CueSound {
     NONE,
     CLICK,
     WIND,
@@ -36,7 +39,7 @@ enum class CueSound {
  * @property vignette Edge shading in increments of five percent from 0 to 100.
  * @property bloom Glow in increments of five percent from 0 to 100.
  */
-data class CueEffects
+public data class CueEffects
 @JvmOverloads
 constructor(
     val durationMs: Int = 650,
@@ -45,11 +48,11 @@ constructor(
     val bloom: Int? = null,
 ) {
     /** Values supported by the resource pack. */
-    companion object {
+    public companion object {
         /** Supported lengths in milliseconds. */
-        val durations = listOf(250, 650, 1000, 1500, 2000, 3000)
+        public val durations: List<Int> = listOf(250, 650, 1000, 1500, 2000, 3000)
         /** Supported peak opacities in percent. */
-        val strengths = listOf(25, 50, 75, 100)
+        public val strengths: List<Int> = listOf(25, 50, 75, 100)
     }
 
     init {
@@ -68,7 +71,7 @@ constructor(
  * @property effects Animation settings and optional persistent layer changes.
  * @property scene Optional viewer environment, shake and plugin marker.
  */
-data class Cue
+public data class Cue
 @JvmOverloads
 constructor(
     val caption: String = "",
@@ -83,23 +86,26 @@ constructor(
     }
 }
 
-/** Per-playback cursor. Never skip events if one server tick spans several points. */
-class Timeline internal constructor(private val plan: CompiledCinematic) {
-    constructor(draft: CameraDraft) : this(draft.compile())
+/**
+ * Single-threaded cursor. Listeners run synchronously on the advancing thread, once per crossed
+ * point. Use a fresh cursor for every playback.
+ */
+public class Timeline internal constructor(private val plan: CompiledCinematic) {
+    public constructor(draft: CameraDraft) : this(draft.compile())
 
     private var next = 0
 
     /** Emits each newly reached zero-based point index and cue through [seconds], inclusive. */
-    fun advance(seconds: Double, emit: (Int, Cue) -> Unit) =
-        advanceTo(seconds) { emit(it.point, it.cue) }
+    public fun advance(seconds: Double, emit: BiConsumer<Int, Cue>): Unit =
+        advanceTo(seconds) { emit.accept(it.point, it.cue) }
 
     /**
      * Emits complete arrivals through [seconds] in playback order. The cursor never rewinds. Create
      * a fresh timeline to replay.
      */
-    fun advanceTo(seconds: Double, emit: (Arrival) -> Unit) {
+    public fun advanceTo(seconds: Double, emit: Consumer<Arrival>) {
         require(seconds.isFinite() && seconds >= 0.0)
-        while (next < plan.arrivals.size && plan.arrivals[next].seconds <= seconds) emit(
+        while (next < plan.arrivals.size && plan.arrivals[next].seconds <= seconds) emit.accept(
             plan.arrivals[next++]
         )
     }

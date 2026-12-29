@@ -2,6 +2,8 @@ package gg.grounds.cinematic.editor
 
 import gg.grounds.cinematic.core.Pose
 import gg.grounds.cinematic.core.Vec3
+import java.util.function.Function
+import java.util.function.Predicate
 import kotlin.math.*
 
 /**
@@ -9,28 +11,29 @@ import kotlin.math.*
  *
  * @property name Binding key, unique within a template.
  */
-class SceneSlot<T : Any>
+public class SceneSlot<T : Any>
 @JvmOverloads
 constructor(
-    val name: String,
+    public val name: String,
     private val type: Class<T>,
-    private val accepts: (T) -> Boolean = { true },
+    private val accepts: Predicate<T> = Predicate { true },
 ) {
     init {
         require(assetId.matches(name))
     }
 
+    @JvmSynthetic
     internal fun read(value: Any?): T {
         require(value != null) { "Missing scene input $name" }
         require(type.kotlin.isInstance(value)) { "Wrong type for scene input $name" }
         @Suppress("UNCHECKED_CAST") val typed = value as T
-        require(accepts(typed)) { "Invalid scene input $name" }
+        require(accepts.test(typed)) { "Invalid scene input $name" }
         return typed
     }
 }
 
 /** Inputs validated against the declared slots before building any tracks. */
-class SceneValues internal constructor(slots: List<SceneSlot<*>>, inputs: Map<String, Any>) {
+public class SceneValues internal constructor(slots: List<SceneSlot<*>>, inputs: Map<String, Any>) {
     private val values = slots.associateWith { it.read(inputs[it.name]) }
 
     init {
@@ -39,7 +42,7 @@ class SceneValues internal constructor(slots: List<SceneSlot<*>>, inputs: Map<St
 
     /** Read a required input using its original declaration. */
     @Suppress("UNCHECKED_CAST")
-    operator fun <T : Any> get(slot: SceneSlot<T>): T = values.getValue(slot) as T
+    public operator fun <T : Any> get(slot: SceneSlot<T>): T = values.getValue(slot) as T
 }
 
 /**
@@ -48,7 +51,7 @@ class SceneValues internal constructor(slots: List<SceneSlot<*>>, inputs: Map<St
  * @property source Required ownership policy. World actors still require authorization at binding.
  * @property reference Asset or host character reference.
  */
-data class SceneActor(val source: ActorSource, val reference: String)
+public data class SceneActor(val source: ActorSource, val reference: String)
 
 /**
  * One immutable instance in destination coordinates. Use a zero playback anchor for world
@@ -56,16 +59,16 @@ data class SceneActor(val source: ActorSource, val reference: String)
  *
  * @property plan Transformed camera and stage.
  */
-class SceneInstance
+public class SceneInstance
 internal constructor(
-    val plan: CompiledCinematic,
+    public val plan: CompiledCinematic,
     lines: List<DialogueLine>,
     clips: List<AudioClip>,
 ) {
     /** Localized references and answer IDs. */
-    val dialogue: List<DialogueLine> = java.util.List.copyOf(lines)
+    public val dialogue: List<DialogueLine> = java.util.List.copyOf(lines)
     /** Fixed sources are already placed. Actor sources follow the transformed stage. */
-    val audio: List<AudioClip> = java.util.List.copyOf(clips)
+    public val audio: List<AudioClip> = java.util.List.copyOf(clips)
 
     init {
         require(audio.all { it.position == null || coordinate(it.position) }) {
@@ -84,15 +87,15 @@ internal constructor(
  * parameters. Track factories receive checked inputs and must return template-space data. They run
  * before any viewer or renderer is acquired.
  */
-class SceneTemplate
+public class SceneTemplate
 @JvmOverloads
 constructor(
     private val source: CompiledCinematic,
     private val origin: Vec3,
     roles: Set<String> = emptySet(),
     slots: List<SceneSlot<*>> = emptyList(),
-    private val dialogue: (SceneValues) -> List<DialogueLine> = { emptyList() },
-    private val audio: (SceneValues) -> List<AudioClip> = { emptyList() },
+    private val dialogue: Function<SceneValues, List<DialogueLine>> = Function { emptyList() },
+    private val audio: Function<SceneValues, List<AudioClip>> = Function { emptyList() },
 ) {
     private val required = roles.toSet()
     private val declarations = slots.toList()
@@ -106,7 +109,7 @@ constructor(
      * Rotate around the vertical axis using Minecraft yaw, then move the pivot to [destination].
      */
     @JvmOverloads
-    fun instantiate(
+    public fun instantiate(
         destination: Vec3,
         yaw: Double = 0.0,
         actors: Map<String, SceneActor> = emptyMap(),
@@ -139,8 +142,8 @@ constructor(
         val plan = source.placed(Stage(cast, stage.focus.map(placement::focus)), placement)
         return SceneInstance(
             plan,
-            dialogue(values),
-            audio(values).map { clip ->
+            dialogue.apply(values),
+            audio.apply(values).map { clip ->
                 clip.copy(position = clip.position?.let(placement::point))
             },
         )

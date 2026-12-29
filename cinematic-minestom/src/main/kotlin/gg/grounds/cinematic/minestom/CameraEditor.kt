@@ -4,6 +4,8 @@ import gg.grounds.cinematic.core.*
 import java.io.IOException
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
+import java.util.function.BiConsumer
+import java.util.function.Predicate
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.format.TextColor
@@ -15,6 +17,7 @@ import net.minestom.server.event.player.PlayerPacketEvent
 
 private fun net.minestom.server.coordinate.Point.core() = Vec3(x(), y(), z())
 
+@JvmSynthetic
 internal fun Player.capturePoint(): Point {
     val eye = position.add(0.0, eyeHeight, 0.0)
     return Point(eye.core(), eye.add(eye.direction().mul(5.0)).core())
@@ -59,12 +62,12 @@ internal class EditorSession(files: DraftFiles) : gg.grounds.cinematic.editor.Ro
 /** Register this command once. The host supplies access control and owns playback. */
 public class CameraEditor(
     private val directory: Path,
-    private val allowed: (Player) -> Boolean,
-    private val playing: (Player) -> Boolean,
-    private val preview: (Player, Flight) -> Unit,
+    private val allowed: Predicate<Player>,
+    private val playing: Predicate<Player>,
+    private val preview: BiConsumer<Player, Flight>,
 ) : Command("cine") {
     /** Optional full draft renderer for timed pans and cues. */
-    public var previewDraft: ((Player, CameraDraft) -> Unit)? = null
+    public var previewDraft: BiConsumer<Player, CameraDraft>? = null
 
     private val sessions = ConcurrentHashMap<Player, EditorSession>()
 
@@ -77,7 +80,7 @@ public class CameraEditor(
 
     /** Show tools for an authorized, idle player with no inventory open. */
     public fun enter(player: Player) {
-        if (!allowed(player) || playing(player) || player.openInventory != null) return
+        if (!allowed.test(player) || playing.test(player) || player.openInventory != null) return
         tools
             .computeIfAbsent(player) {
                 val session = session(it)
@@ -100,21 +103,21 @@ public class CameraEditor(
     public fun packet(event: PlayerPacketEvent) {
         val p = event.player
         val bar = tools[p] ?: return
-        if (!allowed(p)) {
+        if (!allowed.test(p)) {
             forget(p)
             return
         }
-        bar.packet(event, playing(p))
+        bar.packet(event, playing.test(p))
     }
 
     /** Forward custom clicks to the active editor while playback is idle. */
     public fun click(event: PlayerCustomClickEvent) {
         val p = event.player
-        if (allowed(p) && !playing(p)) tools[p]?.click(event)
+        if (allowed.test(p) && !playing.test(p)) tools[p]?.click(event)
     }
 
     init {
-        setCondition { sender, _ -> sender is Player && allowed(sender) }
+        setCondition { sender, _ -> sender is Player && allowed.test(sender) }
         setDefaultExecutor { sender, _ ->
             if (sender is Player) {
                 if (sender !in tools.keys) enter(sender) else help(sender)
@@ -132,8 +135,8 @@ public class CameraEditor(
     /** Refresh the overlay and tool state on the player tick. */
     public fun tick(player: Player) {
         val session = sessions[player] ?: return
-        if (!allowed(player)) forget(player)
-        else if (!playing(player)) {
+        if (!allowed.test(player)) forget(player)
+        else if (!playing.test(player)) {
             val bar = tools[player]
             session.tick(player, bar == null)
             bar?.tick()
@@ -167,7 +170,7 @@ public class CameraEditor(
     }
 
     private fun executeEdit(player: Player, args: List<String>) {
-        if (playing(player)) {
+        if (playing.test(player)) {
             player.sendMessage("Press Shift to stop your flight first.")
             return
         }
@@ -185,7 +188,7 @@ public class CameraEditor(
                         }
                     session.clearOverlay(player)
                     player.sendActionBar(Component.empty())
-                    previewDraft?.invoke(player, session.draft) ?: preview(player, flight)
+                    previewDraft?.accept(player, session.draft) ?: preview.accept(player, flight)
                 }
                 "list" -> {
                     player.sendMessage("Your camera points · ${session.draft.nodes.size}")

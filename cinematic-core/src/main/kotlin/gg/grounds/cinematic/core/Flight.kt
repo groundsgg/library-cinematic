@@ -1,5 +1,7 @@
 package gg.grounds.cinematic.core
 
+import java.util.function.BiConsumer
+
 /**
  * Motion leaving one point and ending at the next.
  *
@@ -146,14 +148,14 @@ constructor(
     /**
      * Calls [emit] for each visible edge with positive [maxDeviation] in blocks. Cuts leave gaps.
      */
-    public fun segments(maxDeviation: Double, emit: (Vec3, Vec3) -> Unit) {
+    public fun segments(maxDeviation: Double, emit: BiConsumer<Vec3, Vec3>) {
         var count = 0
         for ((i, arc) in arcs.withIndex()) {
             if (legs[i].cut) continue
             var last = points[i].position
             arc.cubic.flatten(maxDeviation) { _, p ->
                 require(++count < 100_000)
-                emit(last, p)
+                emit.accept(last, p)
                 last = p
             }
         }

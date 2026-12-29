@@ -3,7 +3,7 @@ package gg.grounds.cinematic.editor
 import java.nio.file.*
 
 /** World-local, immutable exports. Resolve the complete sequence before taking the camera. */
-class CinematicFiles(private val directory: Path) {
+public class CinematicFiles(private val directory: Path) {
     private fun file(folder: String, id: String): Path {
         require(assetId.matches(id))
         val parent = directory.resolve(folder)
@@ -22,7 +22,7 @@ class CinematicFiles(private val directory: Path) {
      * @throws IllegalArgumentException for invalid IDs, links, missing assets, documents over 256
      *   KiB or unresolved references.
      */
-    fun load(id: String): CompiledCinematic {
+    public fun load(id: String): CompiledCinematic {
         val cinematic = Cinematic.fromJson(read(file("sequences", id)))
         return cinematic.compile { CameraPath.fromJson(read(file("paths", it))) }
     }
@@ -33,7 +33,7 @@ class CinematicFiles(private val directory: Path) {
      * @throws java.nio.file.FileAlreadyExistsException if either destination exists.
      * @throws IllegalArgumentException for invalid IDs, oversized files or an unplayable draft.
      */
-    fun export(id: String, draft: CameraDraft) {
+    public fun export(id: String, draft: CameraDraft) {
         val sequence = file("sequences", id)
         val path = file("paths", id)
         draft.compile()

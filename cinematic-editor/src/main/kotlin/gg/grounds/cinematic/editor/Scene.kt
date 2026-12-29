@@ -4,7 +4,7 @@ import gg.grounds.cinematic.core.*
 import kotlin.math.*
 
 /** Weather targets for the current viewer. */
-enum class Sky {
+public enum class Sky {
     CLEAR,
     RAIN,
     THUNDER,
@@ -20,7 +20,7 @@ enum class Sky {
  * @property shakeSeconds Local shake duration in seconds. A new shake replaces a running one.
  * @property event Namespaced marker for host plugins, never executed as a command.
  */
-data class SceneCue
+public data class SceneCue
 @JvmOverloads
 constructor(
     val timeOfDay: Int? = null,
@@ -46,7 +46,7 @@ constructor(
  * @property thunder Thunder intensity from zero to one.
  */
 @ConsistentCopyVisibility
-data class Environment
+public data class Environment
 internal constructor(val timeOfDay: Double?, val rain: Float?, val thunder: Float?)
 
 internal class SceneTrack(arrivals: List<Arrival>) {

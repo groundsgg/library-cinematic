@@ -105,6 +105,7 @@ internal object AssetJson {
             Easing.valueOf(string("easing")),
         )
 
+    @JvmSynthetic
     fun draft(draft: CameraDraft): String {
         val points =
             draft.nodes.map { node ->
@@ -132,8 +133,9 @@ internal object AssetJson {
     private fun points(path: CameraPath) =
         path.points.map { point(it).apply { addProperty("cut", it.outgoing.cut) } }
 
-    fun path(path: CameraPath) = document("camera-path", 1, "points", points(path))
+    @JvmSynthetic fun path(path: CameraPath) = document("camera-path", 1, "points", points(path))
 
+    @JvmSynthetic
     fun sequence(sequence: Cinematic) =
         document(
             "cinematic",
@@ -165,6 +167,7 @@ internal object AssetJson {
             }
         }
 
+    @JvmSynthetic
     fun scene(scene: SceneDocument): String =
         json.toJson(
             JsonObject().apply {
@@ -283,6 +286,7 @@ internal object AssetJson {
         }
     }
 
+    @JvmSynthetic
     fun readDraft(source: String) =
         read(source, null) { root ->
             val points = root.items("points")
@@ -307,7 +311,7 @@ internal object AssetJson {
             )
         }
 
-    fun readPath(source: String) = read(source, "camera-path") { it.cameraPath() }
+    @JvmSynthetic fun readPath(source: String) = read(source, "camera-path") { it.cameraPath() }
 
     private fun JsonObject.cameraPath(field: String = "$") =
         CameraPath(
@@ -317,6 +321,7 @@ internal object AssetJson {
             }
         )
 
+    @JvmSynthetic
     fun readScene(source: String): SceneDocument =
         sceneField("$") {
             val root = sceneJson(source)
@@ -347,6 +352,7 @@ internal object AssetJson {
             SceneDocument(name, paths, root.sequence())
         }
 
+    @JvmSynthetic
     fun readSequence(source: String) =
         read(source, "cinematic") { root ->
             val version = requireNotNull(root.integer("version"))

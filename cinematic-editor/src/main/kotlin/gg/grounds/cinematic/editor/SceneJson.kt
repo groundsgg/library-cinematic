@@ -6,6 +6,7 @@ import com.google.gson.stream.JsonToken
 import java.io.IOException
 
 /** Keep field locations and reject duplicate members before a JSON tree can overwrite them. */
+@JvmSynthetic
 internal fun sceneJson(source: String): JsonObject {
     if (
         source.length > SceneValidator.MAX_BYTES ||
@@ -53,6 +54,7 @@ internal fun sceneJson(source: String): JsonObject {
     }
 }
 
+@JvmSynthetic
 internal inline fun <T> sceneField(path: String, read: () -> T): T =
     try {
         read()

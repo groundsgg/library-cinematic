@@ -5,27 +5,31 @@ import gg.grounds.cinematic.editor.*
 import gg.grounds.npc.core.animation.*
 import gg.grounds.npc.core.math.NpcVector3
 import gg.grounds.npc.core.model.NpcModel
+import java.util.function.Function
 import kotlin.math.*
 
 /**
  * A prepared visual. Keep private copies hidden from other connections, respecting host visibility.
  */
-interface NpcVisual : AutoCloseable {
+public interface NpcVisual : AutoCloseable {
     /** Numeric model validated by the NPC library. */
-    val model: NpcModel
+    public val model: NpcModel
 
     /** Publish the model-local part matrices with the sampled root in scene coordinates. */
-    fun apply(root: RootPose, pose: NpcPose)
+    public fun apply(root: RootPose, pose: NpcPose)
 
     /** Remove the private instance or restore the shared model and its prior animation driver. */
     override fun close()
 }
 
 /**
+ * Experimental, opt-in adapter built with `-PwithNpc`. Its API may change independently of the
+ * portable modules. Neither core nor editor requires the NPC library.
+ *
  * Adapter for a single scene world. Reuse this registry across its simultaneous playbacks.
  * Ownership checks run on the host thread. Each host must enforce its own connection policy.
  */
-class NpcActors {
+public class NpcActors {
     private val owned = mutableSetOf<String>()
 
     /**
@@ -34,15 +38,15 @@ class NpcActors {
      * a canonical NPC ID for each shared reference.
      */
     @JvmOverloads
-    fun provider(
-        create: (Actor) -> NpcVisual,
-        control: ((Actor) -> NpcVisual)? = null,
+    public fun provider(
+        create: Function<Actor, NpcVisual>,
+        control: Function<Actor, NpcVisual>? = null,
     ): ActorProvider = ActorProvider { actor ->
         val shared = actor.source == ActorSource.WORLD
         if (shared)
             require(control != null && owned.add(actor.reference)) { "World actor unavailable" }
         try {
-            val visual = if (shared) requireNotNull(control)(actor) else create(actor)
+            val visual = if (shared) requireNotNull(control).apply(actor) else create.apply(actor)
             object : ActorBinding {
                 private val model
                     get() = visual.model

@@ -1,6 +1,9 @@
 plugins { kotlin("jvm") }
 
-kotlin { jvmToolchain(25) }
+kotlin {
+    explicitApi()
+    jvmToolchain(25)
+}
 
 repositories {
     exclusiveContent {

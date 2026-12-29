@@ -33,8 +33,8 @@ private enum class Tool(val material: Material, val german: String, val english:
 internal class EditorTools(
     private val player: Player,
     private val session: EditorSession,
-    private val play: () -> Unit,
-    private val leave: () -> Unit,
+    private val play: Runnable,
+    private val leave: Runnable,
 ) {
     private val original = player.heldSlot
     private val de = player.locale?.language == "de"
@@ -189,7 +189,7 @@ internal class EditorTools(
             Tool.PLAY ->
                 if (count < 2)
                     message(tr("Setze zuerst zwei Punkte.", "Add two points first."), true)
-                else play()
+                else play.run()
             Tool.SELECT -> {
                 val hit = aimed()
                 if (hit == null)
@@ -312,7 +312,7 @@ internal class EditorTools(
                         }
                     )
                 }
-                add(button(tr("Editor verlassen", "Exit editor")) { leave() })
+                add(button(tr("Editor verlassen", "Exit editor")) { leave.run() })
             },
             listOf(field("name", tr("Dateiname", "File name"), session.name ?: "intro")),
         )

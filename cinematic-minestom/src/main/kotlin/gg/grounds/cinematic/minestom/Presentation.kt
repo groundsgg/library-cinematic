@@ -2,6 +2,7 @@ package gg.grounds.cinematic.minestom
 
 import gg.grounds.cinematic.core.Effect
 import gg.grounds.cinematic.core.EffectTimeline
+import java.util.function.Supplier
 import kotlin.math.roundToInt
 import net.kyori.adventure.key.Key
 import net.minestom.server.entity.GameMode
@@ -18,12 +19,13 @@ public class Presentation
 constructor(
     private val cleanView: Boolean = true,
     effects: List<Key> = emptyList(),
-    private val underlyingEffects: () -> List<Key> = { emptyList() },
+    private val underlyingEffects: Supplier<List<Key>> = Supplier { emptyList() },
 ) {
     private val packet = if (effects.isEmpty()) null else PostEffectsPacket(effects)
 
-    internal val baseEffects = packet?.postEffects() ?: emptyList()
+    @get:JvmSynthetic internal val baseEffects = packet?.postEffects() ?: emptyList()
 
+    @JvmSynthetic
     internal fun effectsAt(timeline: EffectTimeline, seconds: Double): List<Key> = buildList {
         addAll(baseEffects)
         for (effect in Effect.entries) {
@@ -32,11 +34,13 @@ constructor(
         }
     }
 
+    @JvmSynthetic
     internal fun enter(player: Player) {
         if (cleanView) mode(player, GameMode.SPECTATOR)
         if (packet != null) player.sendPacket(packet)
     }
 
+    @JvmSynthetic
     internal fun leave(player: Player, applied: Boolean) {
         if (!player.isOnline) return
         if (cleanView) {
@@ -53,7 +57,7 @@ constructor(
                 PlayerAbilitiesPacket(flags.toByte(), player.flyingSpeed, player.fieldViewModifier)
             )
         }
-        if (packet != null || applied) player.sendPacket(PostEffectsPacket(underlyingEffects()))
+        if (packet != null || applied) player.sendPacket(PostEffectsPacket(underlyingEffects.get()))
     }
 
     private fun mode(player: Player, mode: GameMode) {

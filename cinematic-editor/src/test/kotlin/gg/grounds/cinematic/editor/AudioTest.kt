@@ -13,9 +13,9 @@ class AudioTest : AudioRenderer {
                 mapOf("line" to mapOf("de-DE" to "demo:missing", "de" to "demo:german")),
                 setOf("demo:german", "demo:default"),
             )
-        assertEquals("demo:german", catalog("line", Locale.GERMANY))
-        assertEquals("demo:default", catalog("line", Locale.FRENCH))
-        assertNull(catalog("unknown", Locale.GERMANY))
+        assertEquals("demo:german", catalog.resolve("line", Locale.GERMANY))
+        assertEquals("demo:default", catalog.resolve("line", Locale.FRENCH))
+        assertNull(catalog.resolve("unknown", Locale.GERMANY))
     }
 
     private val a = Vec3(0.0, 0.0, 0.0)
