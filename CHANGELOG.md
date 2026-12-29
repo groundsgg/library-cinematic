@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.0](https://github.com/groundsgg/library-cinematic/compare/v0.7.0...v0.8.0) (2026-12-29)
+
+
+### Features
+
+* **api:** expose Java-compatible callbacks for cinematic playback and editing ([#47](https://github.com/groundsgg/library-cinematic/issues/47)) ([a0aaa66](https://github.com/groundsgg/library-cinematic/commit/a0aaa663afe7806c4cf809433dd585d5fe505936)), refs [#37](https://github.com/groundsgg/library-cinematic/issues/37)
+* **editor:** add a portable scene document with embedded camera paths ([#44](https://github.com/groundsgg/library-cinematic/issues/44)) ([35a3d62](https://github.com/groundsgg/library-cinematic/commit/35a3d625fbae0aee35ae351b951fed30dcb26799)), refs [#35](https://github.com/groundsgg/library-cinematic/issues/35)
+* **editor:** bind typed slots across portable story chapters ([#52](https://github.com/groundsgg/library-cinematic/issues/52)) ([070883f](https://github.com/groundsgg/library-cinematic/commit/070883fdc67e0f50de247be73e284d72adacd9cd)), refs [#40](https://github.com/groundsgg/library-cinematic/issues/40)
+* **editor:** persist audio and visual tracks with renderer preflight ([#51](https://github.com/groundsgg/library-cinematic/issues/51)) ([41d1d98](https://github.com/groundsgg/library-cinematic/commit/41d1d982d535ba07bd03fb62c4cc8d3bfbebdf5b)), refs [#39](https://github.com/groundsgg/library-cinematic/issues/39)
+* **editor:** validate portable scenes and save them atomically ([#46](https://github.com/groundsgg/library-cinematic/issues/46)) ([22403c9](https://github.com/groundsgg/library-cinematic/commit/22403c9707ddf88e4e9ca69252cf4a7e98af9d04)), refs [#36](https://github.com/groundsgg/library-cinematic/issues/36)
+* **playback:** apply decision fallbacks and chapter handoff policies ([#53](https://github.com/groundsgg/library-cinematic/issues/53)) ([0fe9a19](https://github.com/groundsgg/library-cinematic/commit/0fe9a1961d7224e90d7df97e37e491d6ec63c5f0)), refs [#41](https://github.com/groundsgg/library-cinematic/issues/41)
+* **story:** load localized dialogue and branching chapters from scene documents ([#50](https://github.com/groundsgg/library-cinematic/issues/50)) ([592cc37](https://github.com/groundsgg/library-cinematic/commit/592cc370f12eaa7c9439857913ed778de8661d79)), refs [#38](https://github.com/groundsgg/library-cinematic/issues/38)
+
 ## [0.7.0](https://github.com/groundsgg/library-cinematic/compare/v0.6.0...v0.7.0) (2026-12-29)
 
 
