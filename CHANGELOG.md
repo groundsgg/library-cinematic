@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/groundsgg/library-cinematic/compare/v0.3.0...v0.4.0) (2026-12-29)
+
+
+### Features
+
+* hand off localized dialogue without releasing the camera ([#23](https://github.com/groundsgg/library-cinematic/issues/23)) ([8b85f43](https://github.com/groundsgg/library-cinematic/commit/8b85f43d2fcd6aa9064a9b5a1c240fce38a265ba)), refs [#14](https://github.com/groundsgg/library-cinematic/issues/14)
+* resolve story decisions and join sequences on one camera ([#24](https://github.com/groundsgg/library-cinematic/issues/24)) ([9b192db](https://github.com/groundsgg/library-cinematic/commit/9b192db851c6a206bb5aaa274e53225f7e0fd5d8)), refs [#15](https://github.com/groundsgg/library-cinematic/issues/15)
+
+
+### Bug Fixes
+
+* carry camera speed across smooth waypoints ([#26](https://github.com/groundsgg/library-cinematic/issues/26)) ([0537ceb](https://github.com/groundsgg/library-cinematic/commit/0537cebbb6c757708d4d2e47eb03623c4e04f8d3)), refs [#25](https://github.com/groundsgg/library-cinematic/issues/25)
+
 ## [0.3.0](https://github.com/groundsgg/library-cinematic/compare/v0.1.0...v0.3.0) (2026-12-28)
 
 
