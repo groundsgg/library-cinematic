@@ -1,6 +1,5 @@
 package gg.grounds.cinematic.asset
 
-import gg.grounds.cinematic.scene.SceneDocument
 import gg.grounds.cinematic.validation.SCENE_BYTE_LIMIT
 import gg.grounds.cinematic.validation.SceneError
 import gg.grounds.cinematic.validation.SceneFault

@@ -1,6 +1,3 @@
-import gg.grounds.cinematic.actor.Actor
-import gg.grounds.cinematic.actor.Stage
-import gg.grounds.cinematic.actor.Waypoint
 import gg.grounds.cinematic.audio.AudioBus
 import gg.grounds.cinematic.audio.AudioClip
 import gg.grounds.cinematic.audio.AudioTrack
@@ -12,15 +9,8 @@ import gg.grounds.cinematic.dialogue.DialoguePort
 import gg.grounds.cinematic.dialogue.DialoguePrompt
 import gg.grounds.cinematic.dialogue.DialogueResult
 import gg.grounds.cinematic.dialogue.DialogueTrack
-import gg.grounds.cinematic.dialogue.LineText
 import gg.grounds.cinematic.minestom.media.VanillaAudio
-import gg.grounds.cinematic.scene.CameraDraft
-import gg.grounds.cinematic.scene.CameraNode
 import gg.grounds.cinematic.scene.CompiledCinematic
-import gg.grounds.cinematic.story.JoinMode
-import gg.grounds.cinematic.story.StoryGraph
-import gg.grounds.cinematic.story.StoryLink
-import gg.grounds.cinematic.story.StoryScene
 import java.util.Locale
 import java.util.UUID
 import net.kyori.adventure.text.Component
@@ -44,7 +34,11 @@ class MarketDialogue(private val player: Player) : DialoguePort {
         question?.cancel()
     }
 
-    fun track(plan: CompiledCinematic, onReply: (DialogueResult) -> Unit): DialogueTrack {
+    fun track(
+        plan: CompiledCinematic,
+        lines: List<DialogueLine>,
+        onReply: (DialogueResult) -> Unit,
+    ): DialogueTrack {
         val german =
             mapOf(
                 "place" to "Marktplatz",
@@ -53,31 +47,6 @@ class MarketDialogue(private val player: Player) : DialoguePort {
                 "where" to "Wohin möchtest du gehen?",
                 "gate" to "Zum Tor",
                 "square" to "Zum Platz",
-            )
-        val lines =
-            listOf(
-                DialogueLine(.7, LineText("place", "Market square"), DialogueMode.SUBTITLE, 1.3),
-                DialogueLine(
-                    2.1,
-                    LineText("intro", "The guard steps through the gate."),
-                    DialogueMode.NARRATOR,
-                    2.4,
-                ),
-                DialogueLine(
-                    5.0,
-                    LineText("welcome", "Welcome to the market!"),
-                    DialogueMode.SPATIAL,
-                    1.8,
-                    "guard",
-                ),
-                DialogueLine(
-                    7.0,
-                    LineText("where", "Where would you like to go?"),
-                    DialogueMode.INTERACTIVE,
-                    30.0,
-                    "guard",
-                    listOf(LineText("gate", "To the gate"), LineText("square", "To the square")),
-                ),
             )
         return DialogueTrack(
             plan,
@@ -157,36 +126,6 @@ class MarketDialogue(private val player: Player) : DialoguePort {
             }
         }
     }
-}
-
-internal fun marketStory(entry: CompiledCinematic): StoryGraph {
-    val guard = Actor("guard", "guard", listOf(Waypoint(Vec3(36.5, 65.0, 34.5))))
-    fun ending(start: Vec3, end: Vec3, focus: Vec3, speed: Double): StoryScene {
-        val nodes =
-            listOf(
-                CameraNode(
-                    gg.grounds.cinematic.core.Point(start, focus),
-                    gg.grounds.cinematic.core.Leg(speed = speed),
-                ),
-                CameraNode(gg.grounds.cinematic.core.Point(end, focus)),
-            )
-        return StoryScene(CameraDraft(nodes, stage = Stage(listOf(guard))).compile())
-    }
-    val routes =
-        mapOf(
-            "gate" to StoryLink("gate", JoinMode.TRAVEL, 1.5, setOf("guard")),
-            "square" to StoryLink("square", keepActors = setOf("guard")),
-        )
-    return StoryGraph(
-        "market",
-        mapOf(
-            "market" to StoryScene(entry, branches = routes),
-            "gate" to
-                ending(Vec3(38.0, 67.0, 36.0), Vec3(36.5, 66.8, 31.0), Vec3(36.5, 67.0, 28.0), 1.3),
-            "square" to
-                ending(Vec3(30.0, 72.0, 40.0), Vec3(40.0, 70.0, 41.0), Vec3(36.5, 65.0, 35.0), 2.5),
-        ),
-    )
 }
 
 internal fun marketSounds(player: Player, plan: CompiledCinematic): AudioTrack =

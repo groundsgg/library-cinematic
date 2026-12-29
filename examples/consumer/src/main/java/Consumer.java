@@ -2,12 +2,10 @@ import gg.grounds.cinematic.actor.ActorBinding;
 import gg.grounds.cinematic.actor.ClipPose;
 import gg.grounds.cinematic.actor.RootPose;
 import gg.grounds.cinematic.asset.CinematicFiles;
+import gg.grounds.cinematic.asset.SceneDocument;
 import gg.grounds.cinematic.asset.SceneStore;
 import gg.grounds.cinematic.core.Pose;
-import gg.grounds.cinematic.dialogue.DialogueLine;
-import gg.grounds.cinematic.dialogue.DialogueMode;
 import gg.grounds.cinematic.dialogue.DialogueTrack;
-import gg.grounds.cinematic.dialogue.LineText;
 import gg.grounds.cinematic.dialogue.ReplyKind;
 import gg.grounds.cinematic.minestom.playback.CameraView;
 import gg.grounds.cinematic.minestom.playback.Playback;
@@ -15,7 +13,6 @@ import gg.grounds.cinematic.minestom.playback.Result;
 import gg.grounds.cinematic.scene.CompiledCinematic;
 import gg.grounds.cinematic.story.DecisionEnd;
 import gg.grounds.cinematic.story.DecisionRound;
-import gg.grounds.cinematic.story.DecisionRule;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -50,52 +47,81 @@ public final class Consumer implements CameraView {
     closes++;
   }
 
-  private static void verifyDecision(CompiledCinematic plan) {
-    var events = new ArrayList<String>();
-    var vote =
-        new DecisionRound(
-            DecisionRule.INDIVIDUAL,
-            Set.of("viewer"),
-            Set.of("enter"),
-            100L,
-            (end, answer) -> {
-              if (end != DecisionEnd.SELECTED) throw new AssertionError(end);
-              events.add(answer);
+  private static void bindGuard(Playback playback) {
+    playback.bindActors(
+        actor ->
+            new ActorBinding() {
+              public java.util.Map<String, Double> getClips() {
+                return java.util.Map.of("wave", 2.0);
+              }
+
+              public gg.grounds.cinematic.core.Vec3 anchor(String name, RootPose pose) {
+                return null;
+              }
+
+              public boolean speaking(double seconds) {
+                return false;
+              }
+
+              public void render(RootPose root, ClipPose clip, Pose head) {}
+
+              public void close() {}
             });
-    var question =
-        new DialogueLine(
-            0,
-            new LineText("ask", "Enter?"),
-            DialogueMode.INTERACTIVE,
-            1,
-            null,
-            List.of(new LineText("enter", "Yes")));
-    try (var track =
-        new DialogueTrack(
-            plan,
-            List.of(question),
-            () -> Locale.ENGLISH,
-            (locale, id) -> null,
-            prompt -> {
-              if (!prompt.answer("enter")) throw new AssertionError("Answer rejected");
-              return () -> events.add("closed");
-            },
-            result -> {
-              if (result.getKind() != ReplyKind.ANSWER
-                  || !vote.vote("viewer", result.getAnswer(), 1L)) throw new AssertionError(result);
-            })) {
-      track.frame(0, 0L, null);
-      track.waiting(1L);
+  }
+
+  private static void verifyDecision(SceneDocument document, String choice) {
+    var events = new ArrayList<String>();
+    var view = new Consumer();
+    var chapter = document.getChapters().get(document.getId());
+    try (var playback = new Playback(document.getPlan(), Vec.ZERO, view)) {
+      bindGuard(playback);
+      playback.bindStory(document.getGraph());
+      var vote =
+          new DecisionRound(
+              chapter.getRule(),
+              Set.of("viewer"),
+              chapter.getBranches().keySet(),
+              Long.MAX_VALUE,
+              (end, answer) -> {
+                if (end != DecisionEnd.SELECTED || !playback.choose(answer))
+                  throw new AssertionError(end);
+                events.add(answer);
+              });
+      playback.bindDialogue(
+          new DialogueTrack(
+              document.getPlan(),
+              chapter.getDialogue(),
+              () -> Locale.ENGLISH,
+              (locale, id) -> null,
+              prompt -> {
+                if (!prompt.answer(choice)) throw new AssertionError("Answer rejected");
+                return () -> events.add("closed");
+              },
+              result -> {
+                if (result.getKind() != ReplyKind.ANSWER
+                    || !vote.vote("viewer", result.getAnswer(), 8_000_000_001L))
+                  throw new AssertionError(result);
+              }));
+      playback.start(0);
+      playback.tick(8_000_000_000L);
+      playback.tick(8_000_000_001L);
+      playback.tick(10_000_000_000L);
+      if (!choice.equals(playback.getCurrentScene()))
+        throw new AssertionError(playback.getCurrentScene());
+      playback.tick(20_000_000_000L);
+      if (playback.getResult() != Result.COMPLETED) throw new AssertionError(playback.getResult());
+      vote.cancel();
     }
-    vote.cancel();
-    if (!events.equals(List.of("closed", "enter"))) throw new AssertionError(events);
+    if (view.closes != 1 || !events.equals(List.of("closed", choice)))
+      throw new AssertionError(events);
   }
 
   public static void main(String[] args) {
     var loaded = new SceneStore(Path.of("../cinematics/scenes")).load("market");
     if (loaded.getProblem() != null) throw new AssertionError(loaded.getProblem());
     var market = loaded.getDocument();
-    verifyDecision(market.getPlan());
+    verifyDecision(market, "gate");
+    verifyDecision(market, "square");
     var files = new CinematicFiles(Path.of("../cinematics"));
     for (String id : new String[] {"pan", "layers", "reprise", "storm", "market"}) {
       CompiledCinematic plan = id.equals("market") ? market.getPlan() : files.load(id);
@@ -122,25 +148,7 @@ public final class Consumer implements CameraView {
               return null;
             });
         if (id.equals("market")) {
-          playback.bindActors(
-              actor ->
-                  new ActorBinding() {
-                    public java.util.Map<String, Double> getClips() {
-                      return java.util.Map.of("wave", 2.0);
-                    }
-
-                    public gg.grounds.cinematic.core.Vec3 anchor(String name, RootPose pose) {
-                      return null;
-                    }
-
-                    public boolean speaking(double seconds) {
-                      return false;
-                    }
-
-                    public void render(RootPose root, ClipPose clip, Pose head) {}
-
-                    public void close() {}
-                  });
+          bindGuard(playback);
         }
         playback.start(0);
         playback.pause();

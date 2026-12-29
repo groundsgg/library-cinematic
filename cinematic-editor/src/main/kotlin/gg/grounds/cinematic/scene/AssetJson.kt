@@ -178,23 +178,18 @@ internal object AssetJson {
         }
 
     @JvmSynthetic
-    fun scene(scene: SceneDocument): String =
-        json.toJson(
-            JsonObject().apply {
-                addProperty("type", "scene")
-                addProperty("version", 1)
-                addProperty("id", scene.id)
-                add(
-                    "paths",
-                    array(scene.paths.entries.toList()) { (id, path) ->
-                        addProperty("id", id)
-                        add("points", JsonArray().apply { points(path).forEach { add(it) } })
-                    },
-                )
-                add("shots", JsonArray().apply { shots(scene.sequence).forEach { add(it) } })
-                if (!scene.sequence.stage.empty) add("stage", stageJson(scene.sequence.stage))
-            }
-        )
+    fun writePaths(paths: Map<String, CameraPath>) =
+        array(paths.entries.toList()) { (id, path) ->
+            addProperty("id", id)
+            add("points", JsonArray().apply { points(path).forEach { add(it) } })
+        }
+
+    @JvmSynthetic
+    fun writeSequence(sequence: Cinematic) =
+        JsonObject().apply {
+            add("shots", JsonArray().apply { shots(sequence).forEach { add(it) } })
+            if (!sequence.stage.empty) add("stage", stageJson(sequence.stage))
+        }
 
     private fun JsonElement.number(): Double {
         require(isJsonPrimitive && asJsonPrimitive.isNumber)
@@ -331,36 +326,21 @@ internal object AssetJson {
             }
         )
 
+    @JvmSynthetic fun readChapter(root: JsonObject): Cinematic = root.sequence()
+
     @JvmSynthetic
-    fun readScene(source: String): SceneDocument =
-        sceneField("$") {
-            val root = sceneJson(source)
-            sceneField("$.type") { require(root.string("type") == "scene") }
-            val version = sceneField("$.version") { root["version"].number() }
-            if (version != 1.0)
-                failScene(
-                    SceneError.UNSUPPORTED_VERSION,
-                    "$.version",
-                    "Unsupported scene version: $version",
-                )
-            val fields = setOf("type", "version", "id", "paths", "shots", "stage")
-            root
-                .keySet()
-                .firstOrNull { it !in fields }
-                ?.let { failScene(SceneError.MALFORMED, "$.$it") }
-            val name = sceneField("$.id") { root.string("id") }
-            if (!assetId.matches(name)) failScene(SceneError.INVALID_ID, "$.id")
-            val paths = mutableMapOf<String, CameraPath>()
-            val entries = sceneField("$.paths") { root.items("paths") }
-            for ((index, entry) in entries.withIndex()) {
-                val field = "$.paths[$index]"
-                val id = sceneField("$field.id") { entry.string("id") }
-                if (!assetId.matches(id)) failScene(SceneError.INVALID_ID, "$field.id")
-                if (id in paths) failScene(SceneError.DUPLICATE_ID, "$field.id")
-                paths[id] = sceneField("$field.points") { entry.cameraPath(field) }
-            }
-            SceneDocument(name, paths, root.sequence())
+    fun readPaths(root: JsonObject): Map<String, CameraPath> {
+        val paths = mutableMapOf<String, CameraPath>()
+        val entries = sceneField("$.paths") { root.items("paths") }
+        for ((index, entry) in entries.withIndex()) {
+            val field = "$.paths[$index]"
+            val id = sceneField("$field.id") { entry.string("id") }
+            if (!assetId.matches(id)) failScene(SceneError.INVALID_ID, "$field.id")
+            if (id in paths) failScene(SceneError.DUPLICATE_ID, "$field.id")
+            paths[id] = sceneField("$field.points") { entry.cameraPath(field) }
         }
+        return paths
+    }
 
     @JvmSynthetic
     fun readSequence(source: String) =
