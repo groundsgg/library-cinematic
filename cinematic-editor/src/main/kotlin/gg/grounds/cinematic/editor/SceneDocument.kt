@@ -24,7 +24,11 @@ class SceneDocument(val id: String, paths: Map<String, CameraPath>, val sequence
         require(this.paths.size in 1..128 && this.paths.keys.all(assetId::matches)) {
             "Invalid scene paths"
         }
-        plan = sequence.compile { requireNotNull(this.paths[it]) { "Unknown scene path: $it" } }
+        sequence.shots.forEachIndexed { index, shot ->
+            if (shot.path !in this.paths)
+                failScene(SceneError.UNKNOWN_REFERENCE, "$.shots[$index].path")
+        }
+        plan = sequence.compile(this.paths::getValue)
     }
 
     /** Encode only authored scene data as a version 1 document. */

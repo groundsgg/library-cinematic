@@ -268,39 +268,58 @@ constructor(actors: List<Actor> = emptyList(), focus: List<FocusKey> = emptyList
         get() = actors.isEmpty() && focus.isEmpty()
 
     init {
-        require(actors.size <= 32 && roles.size == actors.size)
-        val world = actors.filter { it.source == ActorSource.WORLD }.map { it.reference }
-        require(world.distinct().size == world.size) { "A world actor can only be controlled once" }
-        fun check(owner: String, keys: List<FocusKey>) {
-            require(
-                keys.size <= 128 &&
-                    keys.zipWithNext().all { (a, b) ->
-                        a.start < b.start && a.start + a.transition <= b.start
-                    }
-            )
-            require(
-                keys.all { it.target != owner && (it.target in reserved || it.target in roles) }
-            ) {
-                "Invalid gaze target for $owner"
+        require(actors.size <= 32)
+        val seen = mutableSetOf<String>()
+        val world = mutableSetOf<String>()
+        actors.forEachIndexed { i, actor ->
+            if (!seen.add(actor.id)) failScene(SceneError.DUPLICATE_ID, "$.stage.actors[$i].id")
+            if (actor.source == ActorSource.WORLD && !world.add(actor.reference))
+                failScene(
+                    SceneError.DUPLICATE_ID,
+                    "$.stage.actors[$i].reference",
+                    "A world actor can only be controlled once",
+                )
+        }
+        fun check(owner: String, keys: List<FocusKey>, field: String) {
+            require(keys.size <= 128)
+            keys.forEachIndexed { i, key ->
+                val previous = keys.getOrNull(i - 1)
+                if (
+                    previous != null &&
+                        (previous.start >= key.start ||
+                            previous.start + previous.transition > key.start)
+                )
+                    failScene(SceneError.INVALID_TIME, "$field[$i].start")
+                if (key.target == owner || (key.target !in reserved && key.target !in roles))
+                    failScene(
+                        SceneError.UNKNOWN_REFERENCE,
+                        "$field[$i].target",
+                        "Invalid gaze target for $owner",
+                    )
             }
         }
-        check("camera", focus)
-        actors.forEach { check(it.id, it.gaze) }
+        check("camera", focus, "$.stage.focus")
+        actors.forEachIndexed { i, actor -> check(actor.id, actor.gaze, "$.stage.actors[$i].gaze") }
     }
 
     /** Validate against the resolved sequence length before taking control. */
     fun validate(duration: Double) {
         require(duration.isFinite() && duration >= 0)
-        fun fits(keys: List<FocusKey>) = keys.all { it.start + it.transition <= duration + 1e-8 }
-        require(
-            fits(focus) &&
-                actors.all { a ->
-                    a.end <= duration + 1e-8 &&
-                        fits(a.gaze) &&
-                        a.clips.all { it.start + it.duration <= duration + 1e-8 }
-                }
-        ) {
-            "Actor track exceeds sequence duration"
+        fun check(end: Double, field: String) {
+            if (end > duration + 1e-8)
+                failScene(SceneError.INVALID_TIME, field, "Actor track exceeds sequence duration")
+        }
+        fun gaze(keys: List<FocusKey>, field: String) {
+            keys.forEachIndexed { i, key -> check(key.start + key.transition, "$field[$i]") }
+        }
+        gaze(focus, "$.stage.focus")
+        actors.forEachIndexed { i, actor ->
+            val field = "$.stage.actors[$i]"
+            check(actor.end, "$field.points")
+            gaze(actor.gaze, "$field.gaze")
+            actor.clips.forEachIndexed { j, clip ->
+                check(clip.start + clip.duration, "$field.clips[$j]")
+            }
         }
     }
 

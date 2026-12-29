@@ -1,11 +1,10 @@
 import gg.grounds.cinematic.core.Pose;
 import gg.grounds.cinematic.editor.CinematicFiles;
 import gg.grounds.cinematic.editor.CompiledCinematic;
-import gg.grounds.cinematic.editor.SceneDocument;
+import gg.grounds.cinematic.editor.SceneStore;
 import gg.grounds.cinematic.minestom.CameraView;
 import gg.grounds.cinematic.minestom.Playback;
 import gg.grounds.cinematic.minestom.Result;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import net.minestom.server.coordinate.Pos;
 import net.minestom.server.coordinate.Vec;
@@ -36,9 +35,10 @@ public final class Consumer implements CameraView {
     closes++;
   }
 
-  public static void main(String[] args) throws java.io.IOException {
-    var market =
-        SceneDocument.fromJson(Files.readString(Path.of("../cinematics/scenes/market.json")));
+  public static void main(String[] args) {
+    var loaded = new SceneStore(Path.of("../cinematics/scenes")).load("market");
+    if (loaded.getProblem() != null) throw new AssertionError(loaded.getProblem());
+    var market = loaded.getDocument();
     var files = new CinematicFiles(Path.of("../cinematics"));
     for (String id : new String[] {"pan", "layers", "reprise", "storm", "market"}) {
       CompiledCinematic plan = id.equals("market") ? market.getPlan() : files.load(id);

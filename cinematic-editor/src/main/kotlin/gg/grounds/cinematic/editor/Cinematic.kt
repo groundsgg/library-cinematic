@@ -87,14 +87,20 @@ constructor(
      */
     fun compile(resolve: (String) -> CameraPath): CompiledCinematic {
         val paths = mutableMapOf<String, CameraPath>()
-        val clips = shots.map { shot ->
+        val clips = shots.mapIndexed { index, shot ->
             val path = paths.getOrPut(shot.path) { resolve(shot.path) }
-            require(shot.pan == null || shot.pan.keys.last().seconds <= path.flight.duration) {
-                "Pan exceeds path duration"
-            }
-            require(shot.cues.keys.all { it in path.points.indices }) {
-                "Cue outside path ${shot.path}"
-            }
+            if (shot.pan != null && shot.pan.keys.last().seconds > path.flight.duration)
+                failScene(
+                    SceneError.INVALID_TIME,
+                    "$.shots[$index].pan.keys[${shot.pan.keys.lastIndex}].seconds",
+                    "Pan exceeds path duration",
+                )
+            if (shot.cues.keys.any { it !in path.points.indices })
+                failScene(
+                    SceneError.UNKNOWN_REFERENCE,
+                    "$.shots[$index].cues",
+                    "Cue outside path ${shot.path}",
+                )
             path
         }
         return CompiledCinematic(shots, clips, stage)

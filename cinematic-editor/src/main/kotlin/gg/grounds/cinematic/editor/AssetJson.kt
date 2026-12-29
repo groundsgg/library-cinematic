@@ -93,10 +93,14 @@ internal object AssetJson {
             )
         }
 
-    private fun JsonObject.readPan() =
+    private fun JsonObject.readPan(field: String = "$.pan") =
         Pan(
-            items("keys").map {
-                PanKey(it["seconds"].number(), it["yaw"].number(), it["pitch"].number())
+            items("keys").mapIndexed { i, it ->
+                PanKey(
+                    it.time("seconds", "$field.keys[$i]"),
+                    it["yaw"].number(),
+                    it["pitch"].number(),
+                )
             },
             Easing.valueOf(string("easing")),
         )
@@ -208,9 +212,24 @@ internal object AssetJson {
         return Vec3(xyz[0].number(), xyz[1].number(), xyz[2].number())
     }
 
-    private fun JsonObject.motion(cut: Boolean) =
+    private fun JsonObject.time(
+        key: String,
+        field: String,
+        min: Double = 0.0,
+        max: Double = Double.MAX_VALUE,
+    ): Double {
+        val value = sceneField("$field.$key") { get(key).number() }
+        if (value !in min..max) failScene(SceneError.INVALID_TIME, "$field.$key")
+        return value
+    }
+
+    private fun JsonObject.motion(cut: Boolean, field: String = "$.points") =
         PathPoint(
-            Point(get("position").vector(), get("lookAt").vector(), get("holdSeconds").number()),
+            Point(
+                get("position").vector(),
+                get("lookAt").vector(),
+                time("holdSeconds", field, max = 600.0),
+            ),
             Leg(get("speed").number(), easing = Easing.valueOf(string("easing")), cut = cut),
         )
 
@@ -245,9 +264,6 @@ internal object AssetJson {
             },
         )
 
-    private class UnsupportedSceneVersion(version: Double) :
-        IllegalArgumentException("Unsupported scene version: $version")
-
     private fun <T> read(source: String, type: String?, parse: (JsonObject) -> T): T {
         try {
             val root = requireNotNull(json.fromJson(source, JsonObject::class.java))
@@ -255,7 +271,6 @@ internal object AssetJson {
             else {
                 require(root.string("type") == type)
                 val version = root["version"].number()
-                if (type == "scene" && version != 1.0) throw UnsupportedSceneVersion(version)
                 require(
                     version == 1.0 ||
                         (type == "cinematic" &&
@@ -263,8 +278,6 @@ internal object AssetJson {
                 )
             }
             return parse(root)
-        } catch (e: UnsupportedSceneVersion) {
-            throw e
         } catch (e: RuntimeException) {
             throw IllegalArgumentException("Invalid ${type?:"camera draft"} document", e)
         }
@@ -296,26 +309,42 @@ internal object AssetJson {
 
     fun readPath(source: String) = read(source, "camera-path") { it.cameraPath() }
 
-    private fun JsonObject.cameraPath() =
+    private fun JsonObject.cameraPath(field: String = "$") =
         CameraPath(
-            items("points").map { p ->
+            items("points").mapIndexed { i, p ->
                 require(!p.has("timeline"))
-                p.motion(p.cut())
+                p.motion(p.cut(), "$field.points[$i]")
             }
         )
 
-    fun readScene(source: String) =
-        read(source, "scene") { root ->
+    fun readScene(source: String): SceneDocument =
+        sceneField("$") {
+            val root = sceneJson(source)
+            sceneField("$.type") { require(root.string("type") == "scene") }
+            val version = sceneField("$.version") { root["version"].number() }
+            if (version != 1.0)
+                failScene(
+                    SceneError.UNSUPPORTED_VERSION,
+                    "$.version",
+                    "Unsupported scene version: $version",
+                )
             val fields = setOf("type", "version", "id", "paths", "shots", "stage")
-            require(fields.containsAll(root.keySet())) {
-                "Unexpected scene field"
-            }
+            root
+                .keySet()
+                .firstOrNull { it !in fields }
+                ?.let { failScene(SceneError.MALFORMED, "$.$it") }
+            val name = sceneField("$.id") { root.string("id") }
+            if (!assetId.matches(name)) failScene(SceneError.INVALID_ID, "$.id")
             val paths = mutableMapOf<String, CameraPath>()
-            for (entry in root.items("paths")) {
-                val id = entry.string("id")
-                require(paths.put(id, entry.cameraPath()) == null) { "Duplicate scene path: $id" }
+            val entries = sceneField("$.paths") { root.items("paths") }
+            for ((index, entry) in entries.withIndex()) {
+                val field = "$.paths[$index]"
+                val id = sceneField("$field.id") { entry.string("id") }
+                if (!assetId.matches(id)) failScene(SceneError.INVALID_ID, "$field.id")
+                if (id in paths) failScene(SceneError.DUPLICATE_ID, "$field.id")
+                paths[id] = sceneField("$field.points") { entry.cameraPath(field) }
             }
-            SceneDocument(root.string("id"), paths, root.sequence())
+            SceneDocument(name, paths, root.sequence())
         }
 
     fun readSequence(source: String) =
@@ -327,27 +356,34 @@ internal object AssetJson {
 
     private fun JsonObject.sequence(standaloneVersion: Int? = null) =
         Cinematic(
-            items("shots").map { shot ->
-                val cues = mutableMapOf<Int, Cue>()
-                for (event in shot.items("cues")) {
-                    require(
-                        !event.has("scene") || standaloneVersion == null || standaloneVersion >= 4
-                    )
-                    require(
-                        !event.has("effects") || standaloneVersion == null || standaloneVersion >= 3
-                    )
-                    val n = event["point"].number()
-                    require(n in 1.0..128.0 && n == n.toInt().toDouble())
-                    require(cues.put(n.toInt() - 1, event.cue()) == null)
-                }
-                val pan =
-                    shot["pan"]?.asJsonObject?.let { p ->
-                        require(standaloneVersion == null || standaloneVersion >= 2)
-                        p.readPan()
+            sceneField("$.shots") { items("shots") }
+                .mapIndexed { index, shot ->
+                    sceneField("$.shots[$index]") {
+                        val cues = mutableMapOf<Int, Cue>()
+                        for (event in shot.items("cues")) {
+                            require(
+                                !event.has("scene") ||
+                                    standaloneVersion == null ||
+                                    standaloneVersion >= 4
+                            )
+                            require(
+                                !event.has("effects") ||
+                                    standaloneVersion == null ||
+                                    standaloneVersion >= 3
+                            )
+                            val n = event["point"].number()
+                            require(n in 1.0..128.0 && n == n.toInt().toDouble())
+                            require(cues.put(n.toInt() - 1, event.cue()) == null)
+                        }
+                        val pan =
+                            shot["pan"]?.asJsonObject?.let { p ->
+                                require(standaloneVersion == null || standaloneVersion >= 2)
+                                p.readPan("$.shots[$index].pan")
+                            }
+                        Shot(shot.string("path"), cues, pan)
                     }
-                Shot(shot.string("path"), cues, pan)
-            },
-            stage(),
+                },
+            sceneField("$.stage") { stage() },
         )
 
     // Keep on-disk fields explicit. Reflective construction would bypass validation on native
@@ -404,14 +440,14 @@ internal object AssetJson {
             )
         }
 
-    private fun JsonObject.keys(key: String) =
-        items(key).map {
+    private fun JsonObject.keys(key: String, field: String) =
+        items(key).mapIndexed { i, it ->
             FocusKey(
-                it["start"].number(),
+                it.time("start", "$field.$key[$i]", max = 86400.0),
                 it.string("target"),
                 it.string("anchor"),
                 it["offset"].vector(),
-                it["transition"].number(),
+                it.time("transition", "$field.$key[$i]", max = 600.0),
                 Easing.valueOf(it.string("easing")),
             )
         }
@@ -419,15 +455,16 @@ internal object AssetJson {
     private fun JsonObject.stage(): Stage {
         val value = get("stage")?.asJsonObject ?: return Stage()
         return Stage(
-                value.items("actors").map { a ->
+                value.items("actors").mapIndexed { i, a ->
+                    val field = "$.stage.actors[$i]"
                     Actor(
                         a.string("id"),
                         a.string("reference"),
-                        a.items("points").map { p ->
+                        a.items("points").mapIndexed { j, p ->
                             Waypoint(
                                 p["position"].vector(),
                                 p["yaw"].number(),
-                                p["hold"].number(),
+                                p.time("hold", "$field.points[$j]", max = 600.0),
                                 p["speed"].number(),
                                 Motion.valueOf(p.string("motion")),
                                 p.cut(),
@@ -435,21 +472,22 @@ internal object AssetJson {
                             )
                         },
                         ActorSource.valueOf(a.string("source")),
-                        a.items("clips").map { c ->
+                        a.items("clips").mapIndexed { j, c ->
+                            val clipField = "$field.clips[$j]"
                             require(c["loop"].asJsonPrimitive.isBoolean)
                             ClipWindow(
-                                c["start"].number(),
-                                c["duration"].number(),
+                                c.time("start", clipField, max = 86400.0),
+                                c.time("duration", clipField, 0.001, 86400.0),
                                 c.string("clip"),
                                 c["loop"].asBoolean,
                                 c["speed"].number(),
                                 c["blend"].number(),
                             )
                         },
-                        a.keys("gaze"),
+                        a.keys("gaze", field),
                     )
                 },
-                value.keys("focus"),
+                value.keys("focus", "$.stage"),
             )
             .also { require(!it.empty) }
     }
