@@ -77,7 +77,8 @@ constructor(val stage: Stage, provider: ActorProvider, private val player: Ancho
      * Sample every role, including gaze toward the camera. All positions are relative to the same
      * origin.
      */
-    fun render(seconds: Double, camera: Vec3) {
+    @JvmOverloads
+    fun render(seconds: Double, camera: Vec3, speaker: String? = null) {
         check(!closed)
         val lookup = AnchorLookup { target, name, time ->
             if (target == "camera") camera else find(target, name, time)
@@ -92,7 +93,11 @@ constructor(val stage: Stage, provider: ActorProvider, private val player: Ancho
             val base = Pose(eye, Vec3(eye.x - sin(yaw), eye.y, eye.z + cos(yaw)))
             binding.render(
                 root,
-                actor.animation(seconds, binding.clips, binding.speaking(seconds)),
+                actor.animation(
+                    seconds,
+                    binding.clips,
+                    actor.id == speaker || binding.speaking(seconds),
+                ),
                 stage.look(actor.id, seconds, base, lookup),
             )
         }

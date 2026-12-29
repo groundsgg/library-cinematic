@@ -7,7 +7,9 @@ import gg.grounds.cinematic.editor.AnchorLookup
 import gg.grounds.cinematic.editor.Arrival
 import gg.grounds.cinematic.editor.CompiledCinematic
 import gg.grounds.cinematic.editor.CueTrack
+import gg.grounds.cinematic.editor.DialogueTrack
 import gg.grounds.cinematic.editor.Environment
+import gg.grounds.cinematic.editor.ReplyKind
 import gg.grounds.cinematic.editor.Timeline
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -127,6 +129,19 @@ private constructor(
             Playback(plan, plan.duration, plan::sample, plan.timeline(), {}, anchor, view, track)
     }
 
+    private var dialogue: DialogueTrack? = null
+
+    /** Attach a viewer-local track for this exact plan before the first tick. */
+    public fun bindDialogue(track: DialogueTrack): Playback {
+        check(fresh && dialogue == null && source === track.plan)
+        dialogue = track
+        return this
+    }
+
+    /** True when input owns the clock. Manual resume cannot bypass a question. */
+    public val awaitingInput: Boolean
+        get() = dialogue?.blocked == true
+
     private var actors: ActorSession? = null
 
     /**
@@ -191,9 +206,10 @@ private constructor(
             field = value
         }
 
-    /** Whether the last displayed frame is held. */
-    public var paused: Boolean = false
-        private set
+    private var manualPause = false
+    /** True during manual pauses and questions. */
+    public val paused: Boolean
+        get() = manualPause || awaitingInput
 
     /** Request the first frame at monotonic nanoseconds [now]. Later calls have no effect. */
     public fun start(now: Long) {
@@ -202,15 +218,15 @@ private constructor(
 
     /** Hold the displayed frame. Preparation can still finish or time out. */
     public fun pause() {
-        if (paused || result != null) return
-        paused = true
+        if (manualPause || result != null) return
+        manualPause = true
         if (shown) guarded { cues?.freeze(seconds) }
     }
 
     /** Resume from this frame. The first subsequent tick establishes the new time origin. */
     public fun resume() {
         if (!paused || result != null) return
-        paused = false
+        manualPause = false
         previous = null
     }
 
@@ -234,6 +250,15 @@ private constructor(
         }
         guarded {
             if (!attached()) return
+            if (awaitingInput) {
+                if (dialogue?.waiting(now) == false) {
+                    previous = now
+                    origin = now
+                    offset = seconds
+                }
+                if (result == null) environment()
+                return
+            }
             if (paused) {
                 environment()
                 return
@@ -248,7 +273,8 @@ private constructor(
             // Sample from a fixed origin until the rate changes. Adding fractional tick
             // lengths repeatedly can put the clock just short of an exact cue boundary.
             require(now - last >= 0) { "Playback clock moved backwards" }
-            val elapsed = offset + ((now - origin) / 1e9) * speed
+            val candidate = offset + ((now - origin) / 1e9) * speed
+            val elapsed = dialogue?.limit(candidate) ?: candidate
             require(elapsed.isFinite())
             seconds = elapsed
             var cut = cues?.advance(elapsed, speed != 1.0) ?: false
@@ -257,10 +283,14 @@ private constructor(
                 dispatch(it)
             }
             if (result != null) return
+            dialogue?.frame(elapsed, now, actors)
+            if (result != null) return
+            if (awaitingInput) cues?.freeze(elapsed)
             if (cut) view.cut(position(elapsed)) else view.move(position(elapsed))
             environment()
             view.advance(elapsed.coerceIn(0.0, duration))
-            if (cues?.finished(elapsed) ?: (elapsed >= duration)) finish(Result.COMPLETED)
+            if (!awaitingInput && (cues?.finished(elapsed) ?: (elapsed >= duration)))
+                finish(Result.COMPLETED)
         }
     }
 
@@ -289,12 +319,15 @@ private constructor(
     internal fun begin(now: Long, pos: Pos) {
         guarded {
             if (result != null || !attached()) return
+            view.show(pos)
+            shown = true
+            dialogue?.frame(0.0, now, actors)
+            if (result != null) return
             actors?.render(
                 0.0,
                 Vec3(pos.x() - anchor.x(), pos.y() - anchor.y(), pos.z() - anchor.z()),
+                dialogue?.speaker,
             )
-            view.show(pos)
-            shown = true
             origin = now
             previous = now
             environment()
@@ -323,7 +356,7 @@ private constructor(
             }
         val pose =
             if (source is CompiledCinematic) source.sample(time, aim, actors) else sample(time, aim)
-        if (shown) actors?.render(time.coerceIn(0.0, duration), pose.position)
+        if (shown) actors?.render(time.coerceIn(0.0, duration), pose.position, dialogue?.speaker)
         val p = pose.position
         val target = pose.lookAt
         return Pos(p.x + anchor.x(), p.y + anchor.y(), p.z + anchor.z())
@@ -333,9 +366,21 @@ private constructor(
     private fun finish(reason: Result) {
         if (result != null) return
         result = reason
-        paused = false
+        manualPause = false
         try {
-            actors.use { view.close() }
+            try {
+                dialogue?.stop(
+                    when {
+                        reason == Result.SKIPPED -> ReplyKind.SKIPPED
+                        reason == Result.INTERRUPTED &&
+                            view is BoundCameraView &&
+                            !view.attached() -> ReplyKind.DISCONNECTED
+                        else -> ReplyKind.CANCELLED
+                    }
+                )
+            } finally {
+                actors.use { view.close() }
+            }
         } catch (failure: Exception) {
             result = Result.FAILED
             throw failure
