@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/groundsgg/library-cinematic/compare/v0.5.0...v0.6.0) (2026-12-29)
+
+
+### Features
+
+* instantiate reusable scenes with typed bindings and shared transforms ([#31](https://github.com/groundsgg/library-cinematic/issues/31)) ([1cf5c5f](https://github.com/groundsgg/library-cinematic/commit/1cf5c5f1fe7e489cdaffef2348105c489e9bca6d)), refs [#18](https://github.com/groundsgg/library-cinematic/issues/18)
+
 ## [0.5.0](https://github.com/groundsgg/library-cinematic/compare/v0.4.0...v0.5.0) (2026-12-29)
 
 
