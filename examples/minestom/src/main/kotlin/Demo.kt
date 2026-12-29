@@ -190,6 +190,7 @@ fun main(args: Array<String>) {
                     if (story) {
                         val adapter = MarketDialogue(p)
                         playback.bindStory(marketStory(plan))
+                        playback.bindAudio { if (it === plan) marketSounds(p, plan) else null }
                         playback.bindDialogue(
                             adapter.track(plan) { reply -> reply.answer?.let(playback::choose) }
                         )
