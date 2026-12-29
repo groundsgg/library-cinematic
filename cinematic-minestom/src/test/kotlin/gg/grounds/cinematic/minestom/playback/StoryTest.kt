@@ -297,4 +297,48 @@ class StoryTest : CameraView, CueOutput {
         group.skip()
         assertEquals(3, closes)
     }
+
+    @Test
+    fun onlyConfiguredOutcomesTakeFallbacks() {
+        for (end in
+            listOf(DecisionEnd.TIMEOUT, DecisionEnd.DISCONNECTED, DecisionEnd.NO_MAJORITY)) {
+            val scene =
+                StoryScene(
+                    first,
+                    branches = mapOf("left" to StoryLink("one")),
+                    fallbacks = mapOf(end to StoryLink("two")),
+                )
+            val run =
+                Playback(first, Vec.ZERO, this)
+                    .bindStory(
+                        StoryGraph("one", mapOf("one" to scene, "two" to StoryScene(plan(3.0))))
+                    )
+            run.start(0)
+            assertFalse(run.decide(DecisionEnd.CANCELLED))
+            assertFalse(run.decide(end, "left"))
+            val vote =
+                DecisionRound(
+                    if (end == DecisionEnd.DISCONNECTED) DecisionRule.LEADER
+                    else DecisionRule.MAJORITY,
+                    setOf("a", "b"),
+                    options,
+                    10,
+                    if (end == DecisionEnd.DISCONNECTED) "a" else null,
+                ) { reason, answer ->
+                    assertTrue(run.decide(reason, answer))
+                }
+            when (end) {
+                DecisionEnd.DISCONNECTED -> vote.disconnect("a", 1)
+                DecisionEnd.NO_MAJORITY -> {
+                    vote.vote("a", "left", 1)
+                    vote.vote("b", "right", 2)
+                }
+                else -> vote.tick(10)
+            }
+            run.tick(20)
+            assertEquals("two", run.currentScene)
+            run.skip()
+            assertFalse(run.choose("left"))
+        }
+    }
 }

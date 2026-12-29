@@ -204,6 +204,31 @@ constructor(
         }
     }
 
+    /**
+     * Transfer matching active voices to a fresh chapter on the same viewer. Each opening interval
+     * claims at most one voice with identical asset, bus, source and resolved event. Close all
+     * remaining voices. The receiver owns transferred voices even if cleanup fails.
+     */
+    public fun handoff(next: AudioTrack) {
+        check(!closed && next !== this && !next.closed && next.playing.isEmpty())
+        for ((index, entry) in next.entries.withIndex()) {
+            val (clip, key) = entry
+            if (clip.start != 0.0 || clip.volume == 0.0) continue
+            val match =
+                playing.keys.firstOrNull { i ->
+                    val (old, event) = entries[i]
+                    event == key &&
+                        old.asset == clip.asset &&
+                        old.bus == clip.bus &&
+                        old.actor == clip.actor &&
+                        old.position == clip.position &&
+                        old.period == clip.period
+                } ?: continue
+            next.playing[index] = playing.remove(match)!!.copy(cycle = 0.0)
+        }
+        close()
+    }
+
     private fun stopAll() {
         val voices = playing.values.toList()
         playing.clear()

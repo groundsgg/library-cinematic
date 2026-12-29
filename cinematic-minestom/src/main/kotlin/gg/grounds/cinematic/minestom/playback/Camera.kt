@@ -12,6 +12,7 @@ import gg.grounds.cinematic.scene.CompiledCinematic
 import gg.grounds.cinematic.scene.CueTrack
 import gg.grounds.cinematic.scene.Environment
 import gg.grounds.cinematic.scene.Timeline
+import gg.grounds.cinematic.story.DecisionEnd
 import gg.grounds.cinematic.story.JoinMode
 import gg.grounds.cinematic.story.StoryGraph
 import gg.grounds.cinematic.story.StoryLink
@@ -188,9 +189,19 @@ private constructor(
      * Queue one explicit answer on the viewer thread. A group outcome supersedes an unanswered
      * local question. Resume a manually paused group separately.
      */
-    public fun choose(answer: String): Boolean {
+    public fun choose(answer: String): Boolean = decide(DecisionEnd.SELECTED, answer)
+
+    /**
+     * Apply a resolved vote on the viewer thread. Cancellation and missing fallbacks take no link.
+     */
+    @JvmOverloads
+    public fun decide(reason: DecisionEnd, answer: String? = null): Boolean {
         if (!shown || result != null || bridge != null) return false
-        val link = graph?.scenes?.get(currentScene)?.branches?.get(answer) ?: return false
+        val scene = graph?.scenes?.get(currentScene) ?: return false
+        if ((reason == DecisionEnd.SELECTED) != (answer != null)) return false
+        val link =
+            (if (answer != null) scene.branches[answer] else scene.fallbacks[reason])
+                ?: return false
         guarded {
             queue(link)
             if (result == null && awaitingInput) dialogue?.close()
@@ -201,8 +212,10 @@ private constructor(
     private fun queue(link: StoryLink) {
         visuals?.close()
         visuals = null
-        audio?.close()
-        audio = null
+        if (!link.keepAudio) {
+            audio?.close()
+            audio = null
+        }
         if (++joins > checkNotNull(graph).maxTransitions) finish(Result.FAILED)
         else bridge = StoryJoin(link, displayed, cues?.supportsFade == true)
     }
@@ -222,6 +235,7 @@ private constructor(
             dialogue = null
             val target = checkNotNull(graph).scenes.getValue(step.link.target).plan
             actors?.transition(target.stage, step.link.keepActors)
+            inherited = if (step.link.keepEnvironment) applied else null
             plan = target
             currentScene = step.link.target
             timeline = target.timeline()
@@ -260,9 +274,7 @@ private constructor(
     private var audioFactory: MediaFactory<AudioTrack>? = null
     private var audio: AudioTrack? = null
 
-    /**
-     * Create fresh viewer-local audio per scene. Joins stop outgoing audio before camera travel.
-     */
+    /** Create fresh viewer-local audio per scene. A carry link retains matching opening voices. */
     public fun bindAudio(factory: MediaFactory<AudioTrack>): Playback {
         check(fresh && source is CompiledCinematic && audioFactory == null)
         audioFactory = factory
@@ -310,10 +322,16 @@ private constructor(
         if (result == null) arrival.cue.scene?.event?.let { onEvent?.onMarker(it, arrival) }
     }
 
+    private var inherited: Environment? = null
+    private var applied: Environment? = null
+
     private fun environment() {
         val active = plan ?: return
-        if (view is SceneView && active.hasEnvironment)
-            view.environment(active.environment(seconds))
+        if (view is SceneView && (active.hasEnvironment || inherited != null || applied != null)) {
+            val state = active.environment(seconds).inherit(inherited)
+            view.environment(state)
+            applied = state.takeIf { it.timeOfDay != null || it.rain != null }
+        }
     }
 
     @get:JvmSynthetic
@@ -401,7 +419,7 @@ private constructor(
                     previous = now
                     origin = now
                     offset = seconds
-                    if (result == null) audio?.frame(seconds, paused)
+                    if (result == null && bridge == null) audio?.frame(seconds, paused)
                 }
                 if (result == null) environment()
                 return
@@ -437,7 +455,13 @@ private constructor(
             if (result != null) return
             dialogue?.frame(elapsed, now, actors)
             if (result != null) return
-            audio?.frame(elapsed, paused)
+            val carry = graph?.scenes?.get(currentScene)?.automatic?.keepAudio == true
+            if (bridge == null)
+                audio?.frame(
+                    if (carry && elapsed >= duration && duration > 0) Math.nextDown(duration)
+                    else elapsed,
+                    paused,
+                )
             if (awaitingInput) cues?.freeze(elapsed)
             displayed = position(elapsed)
             if (cut) view.cut(displayed) else view.move(displayed)
@@ -507,8 +531,13 @@ private constructor(
                 dialogue?.speaker,
             )
         }
-        audio = audioFactory?.open(checkNotNull(plan))
-        check(audio == null || audio?.plan === plan)
+        val previousAudio = audio
+        val incoming = audioFactory?.open(checkNotNull(plan))
+        audio = incoming
+        previousAudio.use { outgoing ->
+            check(incoming == null || incoming.plan === plan)
+            if (incoming != null) outgoing?.handoff(incoming)
+        }
         audio?.frame(0.0, paused)
         timeline?.advanceTo(0.0, ::dispatch)
     }

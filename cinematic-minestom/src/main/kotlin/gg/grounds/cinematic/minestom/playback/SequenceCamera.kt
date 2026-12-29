@@ -18,6 +18,14 @@ internal class SequenceCamera(private val player: Player, private val camera: Di
         val world = player.instance ?: return
         // Preserve the server game age and other dimension clocks. The client should hold
         // this exact frame until the next sample, including when playback is paused.
+        if (state.timeOfDay == null && clockOwned) {
+            player.sendPacket(world.createTimePacket())
+            clockOwned = false
+        }
+        if (state.rain == null && weatherOwned) {
+            player.sendPackets(world.weather.createWeatherPackets())
+            weatherOwned = false
+        }
         state.timeOfDay?.let { time ->
             val base = world.createTimePacket()
             val clock = world.defaultClock()?.clock() ?: return@let

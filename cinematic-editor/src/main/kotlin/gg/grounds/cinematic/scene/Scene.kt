@@ -47,7 +47,15 @@ constructor(
  */
 @ConsistentCopyVisibility
 public data class Environment
-internal constructor(val timeOfDay: Double?, val rain: Float?, val thunder: Float?)
+internal constructor(val timeOfDay: Double?, val rain: Float?, val thunder: Float?) {
+    /** Inherit only channels the new scene has not authored yet. */
+    public fun inherit(previous: Environment?): Environment =
+        Environment(
+            timeOfDay ?: previous?.timeOfDay,
+            rain ?: previous?.rain,
+            thunder ?: previous?.thunder,
+        )
+}
 
 internal class SceneTrack(arrivals: List<Arrival>) {
     // At a cut, both markers must fire, but only the last key on each track owns the frame.
