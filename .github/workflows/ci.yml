@@ -19,6 +19,15 @@ jobs:
           java-version: "25"
       - run: >-
           ./gradlew build
-          publishAllPublicationsToDemoRepository
-      - run: ./gradlew -p examples/java run
-      - run: ./gradlew -p examples/consumer run
+          verifyDemoArchives
+      - name: Portable Java consumer
+        run: ./gradlew -p examples/java run
+      - name: Portable Kotlin consumer
+        run: ./gradlew -p examples/kotlin run
+      - name: Minestom consumer
+        run: ./gradlew -p examples/consumer run
+      - name: Report optional adapter coverage
+        if: always()
+        run: |
+          echo "NPC adapter skipped. Requires npc-core package access." \
+            >> "$GITHUB_STEP_SUMMARY"
