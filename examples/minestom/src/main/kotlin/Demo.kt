@@ -9,6 +9,8 @@ import gg.grounds.cinematic.minestom.playback.Playback
 import gg.grounds.cinematic.minestom.playback.Presentation
 import gg.grounds.cinematic.story.DecisionEnd
 import gg.grounds.cinematic.story.DecisionRule
+import gg.grounds.cinematic.template.SceneActor
+import gg.grounds.cinematic.template.TemplateBindings
 import java.io.IOException
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
@@ -189,8 +191,29 @@ fun main(args: Array<String>) {
             p.sendMessage("Your scene requires different decision controls.")
             return
         }
+        val bound = document?.let { scene ->
+            val pivot = scene.template?.origin
+            val question = scene.chapters.getValue(id).dialogue.lastOrNull()?.text
+            if (pivot == null || question == null) {
+                p.sendMessage("Check the template and question in your market scene.")
+                return
+            }
+            try {
+                scene.instantiate(
+                    pivot,
+                    0.0,
+                    TemplateBindings()
+                        .actor("host", SceneActor(ActorSource.MODEL, "guard"))
+                        .text("question", question)
+                        .position("door", pivot),
+                )
+            } catch (_: IllegalArgumentException) {
+                p.sendMessage("Check the role and input names in your market template.")
+                return
+            }
+        }
         val plan =
-            document?.plan
+            bound?.chapters?.getValue(id)?.plan
                 ?: try {
                     assets.load(id)
                 } catch (_: IllegalArgumentException) {
@@ -201,7 +224,7 @@ fun main(args: Array<String>) {
                     return
                 }
         if (
-            (document?.graph?.scenes?.values?.map { it.plan } ?: listOf(plan)).any { part ->
+            (bound?.graph?.scenes?.values?.map { it.plan } ?: listOf(plan)).any { part ->
                 part.stage.actors.any { it.source != ActorSource.MODEL || it.reference != "guard" }
             }
         ) {
@@ -228,33 +251,30 @@ fun main(args: Array<String>) {
                     },
                 )
                 .also { playback ->
-                    if (document != null)
+                    if (bound != null)
                         playback.bindVisuals {
-                            document.chapters
-                                .getValue(playback.currentScene ?: id)
-                                .visuals
-                                .open(registry)
+                            bound.visuals.getValue(playback.currentScene ?: id).open(registry)
                         }
-                    if (story && document != null) {
+                    if (story && bound != null) {
                         val adapter = MarketDialogue(p)
                         fun track(chapter: String) =
                             adapter.track(
-                                document.graph.scenes.getValue(chapter).plan,
-                                document.chapters.getValue(chapter).dialogue,
+                                bound.graph.scenes.getValue(chapter).plan,
+                                bound.chapters.getValue(chapter).dialogue,
                             ) { reply ->
                                 if (reply.kind == ReplyKind.TIMEOUT)
                                     playback.decide(DecisionEnd.TIMEOUT)
                                 else reply.answer?.let(playback::choose)
                             }
-                        playback.bindStory(document.graph, ::track)
+                        playback.bindStory(bound.graph, ::track)
                         playback.bindAudio {
                             marketSounds(
                                 p,
                                 it,
-                                document.chapters.getValue(playback.currentScene ?: id).audio,
+                                bound.chapters.getValue(playback.currentScene ?: id).audio,
                             )
                         }
-                        playback.bindDialogue(track(document.id))
+                        playback.bindDialogue(track(id))
                         conversations[p] = adapter
                         playback.completion.whenComplete { _, _ ->
                             conversations.remove(p, adapter)
