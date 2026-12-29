@@ -16,3 +16,7 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
 }
+
+tasks.processTestResources {
+    from(rootProject.file("examples/cinematics")) { include("scenes/market.json") }
+}

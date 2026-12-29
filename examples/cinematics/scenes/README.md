@@ -76,3 +76,9 @@ A role keeps its authored ownership policy across all chapters. Shared WORLD rol
 Forward resolved votes to `playback.decide(reason, answer)` on the viewer thread. Only SELECTED accepts an answer. TIMEOUT, DISCONNECTED and NO_MAJORITY follow the corresponding explicit fallback when present. Cancellation and skip never supply a vote.
 
 Links release actors except those named in `keepActors`. Set `keepEnvironment` to inherit the last sampled clock and weather until the destination supplies its own values. Set `keepAudio` to transfer active voices to matching opening clips with the same asset, resolved event, bus, source and period. Otherwise both channels reset. TRAVEL interpolates from the displayed camera pose while the new chapter clock waits.
+
+## Reproduce the market fixture
+
+From the repository root with JDK 25, run `./gradlew :cinematic-minestom:test --tests '*MarketExportTest'`. The regular CI build includes this suite. It loads the checked-in JSON, exports it and reads it back. The test uses local camera, actor, sound, dialogue and particle adapters. No server process, account, pack or Grounds service is needed.
+
+The suite compares sequential samples with seeks, exercises both routes and checks viewer isolation, group timing, failed rendering, invalid saves and cleanup. Visual acceptance in a Minecraft client is a separate step.
