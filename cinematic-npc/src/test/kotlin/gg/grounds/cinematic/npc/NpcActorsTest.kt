@@ -1,7 +1,12 @@
 package gg.grounds.cinematic.npc
 
+import gg.grounds.cinematic.actor.Actor
+import gg.grounds.cinematic.actor.ActorSession
+import gg.grounds.cinematic.actor.ActorSource
+import gg.grounds.cinematic.actor.RootPose
+import gg.grounds.cinematic.actor.Stage
+import gg.grounds.cinematic.actor.Waypoint
 import gg.grounds.cinematic.core.*
-import gg.grounds.cinematic.editor.*
 import gg.grounds.npc.core.animation.*
 import gg.grounds.npc.core.math.NpcVector3
 import gg.grounds.npc.core.model.*

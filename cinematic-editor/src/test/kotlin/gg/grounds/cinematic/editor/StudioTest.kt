@@ -1,6 +1,15 @@
 package gg.grounds.cinematic.editor
 
+import gg.grounds.cinematic.asset.DraftFiles
 import gg.grounds.cinematic.core.*
+import gg.grounds.cinematic.scene.CameraDraft
+import gg.grounds.cinematic.scene.CameraNode
+import gg.grounds.cinematic.scene.Cue
+import gg.grounds.cinematic.scene.CueOutput
+import gg.grounds.cinematic.scene.CueSound
+import gg.grounds.cinematic.scene.CueTrack
+import gg.grounds.cinematic.scene.PreviewClock
+import gg.grounds.cinematic.scene.SceneCue
 import java.nio.file.Files
 import java.util.UUID
 import kotlin.test.*

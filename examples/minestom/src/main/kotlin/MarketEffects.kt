@@ -1,6 +1,12 @@
 import gg.grounds.cinematic.core.EffectKey
 import gg.grounds.cinematic.core.Pose
-import gg.grounds.cinematic.editor.*
+import gg.grounds.cinematic.visual.VisualChannel
+import gg.grounds.cinematic.visual.VisualEffect
+import gg.grounds.cinematic.visual.VisualLayer
+import gg.grounds.cinematic.visual.VisualLease
+import gg.grounds.cinematic.visual.VisualPreset
+import gg.grounds.cinematic.visual.VisualRegistry
+import gg.grounds.cinematic.visual.VisualSession
 import kotlin.math.roundToInt
 import net.kyori.adventure.key.Key
 import net.minestom.server.entity.Player

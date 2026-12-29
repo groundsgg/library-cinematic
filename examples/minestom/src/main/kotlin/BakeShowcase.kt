@@ -1,5 +1,5 @@
 import gg.grounds.cinematic.core.*
-import gg.grounds.cinematic.minestom.TimelineShader
+import gg.grounds.cinematic.minestom.media.TimelineShader
 import java.io.File
 
 private fun showcase(): EffectTimeline =

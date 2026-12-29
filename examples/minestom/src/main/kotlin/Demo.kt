@@ -1,6 +1,10 @@
+import gg.grounds.cinematic.actor.ActorSource
+import gg.grounds.cinematic.asset.CinematicFiles
 import gg.grounds.cinematic.core.*
-import gg.grounds.cinematic.editor.CinematicFiles
-import gg.grounds.cinematic.minestom.*
+import gg.grounds.cinematic.minestom.editor.CameraEditor
+import gg.grounds.cinematic.minestom.playback.DisplayCamera
+import gg.grounds.cinematic.minestom.playback.Playback
+import gg.grounds.cinematic.minestom.playback.Presentation
 import java.io.IOException
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
@@ -172,8 +176,7 @@ fun main(args: Array<String>) {
             }
         if (
             plan.stage.actors.any {
-                it.source != gg.grounds.cinematic.editor.ActorSource.MODEL ||
-                    it.reference != "guard"
+                it.source != ActorSource.MODEL || it.reference != "guard"
             }
         ) {
             p.sendMessage("Your sequence requires a different actor provider.")
@@ -184,10 +187,7 @@ fun main(args: Array<String>) {
             Playback.sequence(plan, Vec.ZERO, p, Window(p), packed)
                 .bindActors(
                     { role ->
-                        require(
-                            role.source == gg.grounds.cinematic.editor.ActorSource.MODEL &&
-                                role.reference == "guard"
-                        )
+                        require(role.source == ActorSource.MODEL && role.reference == "guard")
                         MarketGuard(p)
                     },
                     { _, _, _ ->
