@@ -5,6 +5,7 @@ import gg.grounds.cinematic.editor.ActorProvider
 import gg.grounds.cinematic.editor.ActorSession
 import gg.grounds.cinematic.editor.AnchorLookup
 import gg.grounds.cinematic.editor.Arrival
+import gg.grounds.cinematic.editor.AudioTrack
 import gg.grounds.cinematic.editor.CompiledCinematic
 import gg.grounds.cinematic.editor.CueTrack
 import gg.grounds.cinematic.editor.DialogueTrack
@@ -171,6 +172,8 @@ private constructor(
     }
 
     private fun queue(link: StoryLink) {
+        audio?.close()
+        audio = null
         if (++joins > checkNotNull(graph).maxTransitions) finish(Result.FAILED)
         else bridge = StoryJoin(link, displayed, cues?.supportsFade == true)
     }
@@ -213,6 +216,18 @@ private constructor(
         check(dialogue == null || dialogue?.plan === plan)
         bridge = null
         openScene(now, pos)
+    }
+
+    private var audioFactory: ((CompiledCinematic) -> AudioTrack?)? = null
+    private var audio: AudioTrack? = null
+
+    /**
+     * Create fresh viewer-local audio per scene. Joins stop outgoing audio before camera travel.
+     */
+    public fun bindAudio(factory: (CompiledCinematic) -> AudioTrack?): Playback {
+        check(fresh && source is CompiledCinematic && audioFactory == null)
+        audioFactory = factory
+        return this
     }
 
     private var dialogue: DialogueTrack? = null
@@ -307,7 +322,11 @@ private constructor(
     public fun pause() {
         if (manualPause || result != null) return
         manualPause = true
-        if (shown) guarded { cues?.freeze(seconds) }
+        if (shown)
+            guarded {
+                cues?.freeze(seconds)
+                audio?.frame(seconds, true)
+            }
     }
 
     /** Resume from this frame. The first subsequent tick establishes the new time origin. */
@@ -342,6 +361,7 @@ private constructor(
                     previous = now
                     origin = now
                     offset = seconds
+                    if (result == null) audio?.frame(seconds, paused)
                 }
                 if (result == null) environment()
                 return
@@ -355,6 +375,7 @@ private constructor(
             if (last == null) {
                 origin = now
                 offset = seconds
+                audio?.frame(seconds, paused)
                 return
             }
             // Sample from a fixed origin until the rate changes. Adding fractional tick
@@ -376,6 +397,7 @@ private constructor(
             if (result != null) return
             dialogue?.frame(elapsed, now, actors)
             if (result != null) return
+            audio?.frame(elapsed, paused)
             if (awaitingInput) cues?.freeze(elapsed)
             displayed = position(elapsed)
             if (cut) view.cut(displayed) else view.move(displayed)
@@ -436,6 +458,9 @@ private constructor(
         previous = now
         environment()
         cues?.advance(0.0, paused || speed != 1.0)
+        audio = audioFactory?.invoke(checkNotNull(plan))
+        check(audio == null || audio?.plan === plan)
+        audio?.frame(0.0, paused)
         timeline?.advanceTo(0.0, ::dispatch)
     }
 
@@ -482,7 +507,7 @@ private constructor(
                     }
                 )
             } finally {
-                actors.use { view.close() }
+                audio.use { actors.use { view.close() } }
             }
         } catch (failure: Exception) {
             result = Result.FAILED

@@ -167,3 +167,29 @@ internal fun marketStory(entry: CompiledCinematic): StoryGraph {
         ),
     )
 }
+
+internal fun marketSounds(player: Player, plan: CompiledCinematic): AudioTrack =
+    AudioTrack(
+        plan,
+        listOf(
+            AudioClip("gate", AudioBus.EFFECT, 2.4, 3.3, position = Vec3(36.5, 65.0, 30.0)),
+            AudioClip(
+                "step",
+                AudioBus.EFFECT,
+                3.0,
+                7.0,
+                actor = "guard",
+                period = 0.45,
+                volume = 0.7,
+            ),
+        ),
+        player.locale ?: Locale.ENGLISH,
+        { id, _ ->
+            when (id) {
+                "gate" -> "minecraft:block.wooden_door.open"
+                "step" -> "minecraft:block.stone.step"
+                else -> null
+            }
+        },
+        gg.grounds.cinematic.minestom.VanillaAudio(player, Vec.ZERO),
+    )
