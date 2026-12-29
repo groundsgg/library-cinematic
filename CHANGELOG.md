@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/groundsgg/library-cinematic/compare/v0.6.0...v0.7.0) (2026-12-29)
+
+
+### Features
+
+* coordinate shared camera edits and synchronized previews ([#33](https://github.com/groundsgg/library-cinematic/issues/33)) ([87fac71](https://github.com/groundsgg/library-cinematic/commit/87fac7128a712e6fb0f97f01aeaf473aaf9b8aca)), refs [#19](https://github.com/groundsgg/library-cinematic/issues/19)
+
 ## [0.6.0](https://github.com/groundsgg/library-cinematic/compare/v0.5.0...v0.6.0) (2026-12-29)
 
 
