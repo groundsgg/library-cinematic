@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/groundsgg/library-cinematic/compare/v0.4.0...v0.5.0) (2026-12-29)
+
+
+### Features
+
+* compose visual presets with viewer-specific fallbacks ([#29](https://github.com/groundsgg/library-cinematic/issues/29)) ([e61cbbd](https://github.com/groundsgg/library-cinematic/commit/e61cbbd297259d2ab4a68f3488fc027e6d80be09)), refs [#17](https://github.com/groundsgg/library-cinematic/issues/17)
+* schedule localized spatial audio on the scene clock ([#28](https://github.com/groundsgg/library-cinematic/issues/28)) ([30b2ef0](https://github.com/groundsgg/library-cinematic/commit/30b2ef0df41bbe646edbcbb12d58c04e7494bd82)), refs [#16](https://github.com/groundsgg/library-cinematic/issues/16)
+
 ## [0.4.0](https://github.com/groundsgg/library-cinematic/compare/v0.3.0...v0.4.0) (2026-12-29)
 
 
