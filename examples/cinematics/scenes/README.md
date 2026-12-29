@@ -17,3 +17,26 @@ val exported = scene.toJson()
 - Each cue fires on arrival at its one-based point within the shot. The Kotlin and Java APIs index points from zero. The first cue sets clear weather and time of day to 1500 Minecraft ticks. Effect durationMs values use milliseconds.
 - Camera focus follows the local actor `guard`. The guard starts walking after three seconds, looks at the camera from second seven and plays the wave clip at 7.3 seconds. The host resolves the model reference, clip library and camera anchor. An event such as `demo:farewell` is a marker for the host.
 - Keep viewer identities, credentials, permissions, executable handlers, locks and undo history outside the document. The optional stage contains authored tracks only. Loading an unsupported version fails in memory and leaves the input file untouched.
+
+## Checking a scene before playback
+
+Use the same validator on the build server, during bundle checks and in the playback host. The asset ID must match the JSON document and the filename without its extension.
+
+```kotlin
+val validator = SceneValidator()
+val result = validator.validate("market", text)
+result.problem?.let { problem ->
+    println("${result.assetId} ${problem.code} ${problem.path}")
+}
+```
+
+A successful result exposes the compiled plan through `document.plan`. A failure contains the first problem and no playable document. Use the enum name for localization. For example, an unknown path in the first shot produces `UNKNOWN_REFERENCE` at `$.shots[0].path`. Array indices in diagnostics start at zero even when a cue refers to a one-based point number.
+
+Pass optional `SceneCheck` implementations to the validator in execution order. They can inspect additional tracks or a snapshot of available models and renderer capabilities. Return `MISSING_CAPABILITY` for an unavailable host feature. Keep these checks free of side effects. Acquire the camera, actors and audio only after validation succeeds.
+
+## Storage limits
+
+- Each document can contain up to 256 KiB of UTF-8 data (262,144 bytes). The JSON reader allows 32 levels below the root. Duplicate object keys and non-finite numeric values are rejected.
+- A scene supports up to 128 paths, 128 shots and 32 actors. Each path has 2–128 points. Each actor has 1–128 waypoints. The limit for each list of cues, gaze keys, focus keys, pan keys or animation clips is 128.
+- Use `SceneStore(directory, validator)` for a dedicated scene directory. Call `load("market")` or `save("market", text)`. The store rejects symbolic links and special files. Keep the directory and its parents under host control during access.
+- Saving validates the text before writing a temporary file in the same directory. The old file remains in place if validation or atomic replacement fails. Filesystems without atomic replacement return `IO_ERROR`.
