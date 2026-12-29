@@ -10,7 +10,7 @@ import java.util.UUID
  * OS locks expire on process death. Never unlink the lock files while in use. Recovery snapshots
  * are per viewer and never replace exported sequences.
  */
-class StudioFiles(private val directory: Path) {
+public class StudioFiles(private val directory: Path) {
     private companion object {
         // Closing another descriptor for the same file can release process locks on Unix.
         val claimed = java.util.concurrent.ConcurrentHashMap.newKeySet<Path>()
@@ -24,7 +24,7 @@ class StudioFiles(private val directory: Path) {
     }
 
     /** Returns null when another session owns this draft. Close the lease on exit. */
-    fun claim(name: String): AutoCloseable? {
+    public fun claim(name: String): AutoCloseable? {
         val lease = lock(name) ?: return null
         try {
             if (!SharedStudio(directory, name).occupied()) return lease
@@ -37,8 +37,9 @@ class StudioFiles(private val directory: Path) {
     }
 
     /** Access the shared draft history behind the same document lock as [claim]. */
-    fun shared(name: String): SharedStudio = SharedStudio(directory, name)
+    public fun shared(name: String): SharedStudio = SharedStudio(directory, name)
 
+    @JvmSynthetic
     internal fun lock(name: String): AutoCloseable? {
         require(assetId.matches(name))
         prepare()
@@ -82,19 +83,19 @@ class StudioFiles(private val directory: Path) {
     }
 
     /** Atomically save the latest unsaved revision, even if the viewer disconnects. */
-    fun checkpoint(owner: UUID, draft: CameraDraft) {
+    public fun checkpoint(owner: UUID, draft: CameraDraft) {
         prepare()
         drafts.save(owner.toString(), draft)
     }
 
     /** Read this viewer’s most recent complete snapshot. */
-    fun recover(owner: UUID): CameraDraft {
+    public fun recover(owner: UUID): CameraDraft {
         prepare()
         return drafts.load(owner.toString())
     }
 
     /** Remove this viewer’s checkpoint after an explicit save. */
-    fun discard(owner: UUID) {
+    public fun discard(owner: UUID) {
         prepare()
         Files.deleteIfExists(directory.resolve("$owner.json"))
     }

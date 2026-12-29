@@ -1,33 +1,33 @@
 package gg.grounds.cinematic.editor
 
 /** Per-viewer output. The host releases its own sounds, captions and effects on close. */
-interface CueOutput {
+public interface CueOutput {
     /** Replace the viewer caption. Empty text clears it. */
-    fun caption(text: String)
+    public fun caption(text: String)
 
     /** Play a one-shot Minecraft sound by its unqualified resource key. */
-    fun sound(key: String)
+    public fun sound(key: String)
 
     /**
      * Replace the ordered cinematic passes. An empty list releases the passes owned by this
      * playback.
      */
-    fun effects(names: List<String>)
+    public fun effects(names: List<String>)
 }
 
 /** Advance before checking finished so cues at the last point get their full display time. */
-class CueTrack(
+public class CueTrack(
     private val plan: CompiledCinematic,
     private val output: CueOutput,
     private val packed: Boolean = false,
     private val filter: String? = null,
 ) {
     /** Whether the output supports fades between sequences. */
-    val supportsFade: Boolean
+    public val supportsFade: Boolean
         get() = packed
 
     /** Replace the fade pass during a join. Zero restores the scene passes. */
-    fun bridgeFade(level: Int) {
+    public fun bridgeFade(level: Int) {
         require(level in 0..20)
         if (packed)
             output.effects(
@@ -37,7 +37,7 @@ class CueTrack(
     }
 
     /** Release scene-specific output while retaining the same viewer and pack capabilities. */
-    fun next(target: CompiledCinematic): CueTrack {
+    public fun next(target: CompiledCinematic): CueTrack {
         if (latestCaption.isNotEmpty()) output.caption("")
         if (lastEffects.isNotEmpty()) output.effects(emptyList())
         return CueTrack(target, output, packed, filter)
@@ -88,16 +88,16 @@ class CueTrack(
      * Returns the last emitted caption while active at [time], or empty text. Seek before querying
      * an earlier frame.
      */
-    fun captionAt(time: Double): String = if (time < captionEnd) latestCaption else ""
+    public fun captionAt(time: Double): String = if (time < captionEnd) latestCaption else ""
 
     /**
      * True once camera motion and the latest triggered sounds, transitions and captions have
      * finished.
      */
-    fun finished(time: Double) = time >= end
+    public fun finished(time: Double): Boolean = time >= end
 
     /** Freeze current ramps without changing the event cursor or the lifetime of late cues. */
-    fun freeze(time: Double) {
+    public fun freeze(time: Double) {
         require(time.isFinite() && time >= 0.0)
         fade = fade?.let { it.copy(frozen = true) }
         bars = bars?.let { it.copy(frozen = true) }
@@ -105,7 +105,7 @@ class CueTrack(
     }
 
     /** Rebuild visual state without replaying sounds or intermediate captions. */
-    fun seek(time: Double) {
+    public fun seek(time: Double) {
         require(time.isFinite() && time >= 0.0)
         timeline = plan.timeline()
         grade = filter
@@ -126,10 +126,10 @@ class CueTrack(
      *
      * @return Whether the host should disable camera interpolation for this frame.
      */
-    fun advance(time: Double): Boolean = advance(time, false)
+    public fun advance(time: Double): Boolean = advance(time, false)
 
     /** Use [manualClock] for new ramps when the viewer clock differs from real time. */
-    fun advance(time: Double, manualClock: Boolean): Boolean {
+    public fun advance(time: Double, manualClock: Boolean): Boolean {
         consume(time, false, manualClock)
         return time < snapUntil
     }

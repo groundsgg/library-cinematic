@@ -19,6 +19,8 @@ import gg.grounds.cinematic.editor.VisualSession
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
+import java.util.function.Consumer
+import java.util.function.Function
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.coordinate.Vec
 import net.minestom.server.entity.*
@@ -69,14 +71,33 @@ public interface SceneView : CameraView {
     public fun environment(state: Environment)
 }
 
-/** Single-use playback, driven from the player's tick. Supply monotonic nanoseconds. */
+/** Receives authored markers synchronously on the viewer tick thread. */
+public fun interface SceneEventListener {
+    /** Called after the arrival listener if playback is still active. */
+    public fun onMarker(name: String, arrival: Arrival)
+}
+
+/** Factory for one viewer and one scene visit. Called on the viewer tick thread. */
+public fun interface MediaFactory<T : AutoCloseable> {
+    /**
+     * Return a fresh resource or null to omit this track. Playback closes the returned resource on
+     * scene exit or termination. Roll back any partial acquisition before throwing.
+     */
+    public fun open(plan: CompiledCinematic): T?
+}
+
+/**
+ * Single-use playback. Bind resources before starting and serialize all calls, including close, on
+ * the viewer tick thread. Supply monotonic nanoseconds. Close abandoned sessions to release the
+ * view and bound tracks. Do not share mutable tracks between viewers.
+ */
 public class Playback
 private constructor(
-    internal val source: Any,
+    @get:JvmSynthetic internal val source: Any,
     private var duration: Double,
     private val sample: (Double, Aim?) -> Pose,
     private var timeline: Timeline?,
-    private val onArrival: (Arrival) -> Unit,
+    private val onArrival: Consumer<Arrival>,
     private val anchor: Vec,
     private val view: CameraView,
     private var cues: CueTrack? = null,
@@ -97,7 +118,7 @@ private constructor(
         cinematic: CompiledCinematic,
         anchor: Vec,
         view: CameraView,
-        onArrival: (Arrival) -> Unit = {},
+        onArrival: Consumer<Arrival> = Consumer {},
     ) : this(
         cinematic,
         cinematic.duration,
@@ -125,6 +146,7 @@ private constructor(
             return withCues(plan, anchor, camera, CueTrack(plan, camera, packed))
         }
 
+        @JvmSynthetic
         internal fun withCues(
             plan: CompiledCinematic,
             anchor: Vec,
@@ -139,17 +161,21 @@ private constructor(
     private var joins = 0
     private var bridge: StoryJoin? = null
     private lateinit var displayed: Pos
-    private var dialogueFactory: ((String) -> DialogueTrack?)? = null
+    private var dialogueFactory: Function<String, DialogueTrack?>? = null
 
     /** Scene owning the current timeline, or null for a standalone sequence. */
     public var currentScene: String? = null
         private set
 
-    /** Bind before starting. Use bindDialogue for the entry and [onEnter] for subsequent visits. */
+    /**
+     * Bind before starting. Use [bindDialogue] for the entry. On subsequent visits [onEnter] runs
+     * on the viewer tick thread and returns a fresh track for that scene or null. Playback closes
+     * the track on departure or termination.
+     */
     @JvmOverloads
     public fun bindStory(
         story: StoryGraph,
-        onEnter: (String) -> DialogueTrack? = { null },
+        onEnter: Function<String, DialogueTrack?> = Function { null },
     ): Playback {
         check(fresh && graph == null && story.scenes.getValue(story.entry).plan === source)
         graph = story
@@ -215,29 +241,29 @@ private constructor(
             JoinMode.CUT -> Unit
         }
         if (t < 1.0) return
-        dialogue = dialogueFactory?.invoke(step.link.target)
+        dialogue = dialogueFactory?.apply(step.link.target)
         check(dialogue == null || dialogue?.plan === plan)
         bridge = null
         openScene(now, pos)
     }
 
-    private var visualFactory: ((CompiledCinematic) -> VisualSession?)? = null
+    private var visualFactory: MediaFactory<VisualSession>? = null
     private var visuals: VisualSession? = null
 
     /** Acquire viewer-specific presets after camera attachment and release before each join. */
-    public fun bindVisuals(factory: (CompiledCinematic) -> VisualSession?): Playback {
+    public fun bindVisuals(factory: MediaFactory<VisualSession>): Playback {
         check(fresh && source is CompiledCinematic && visualFactory == null)
         visualFactory = factory
         return this
     }
 
-    private var audioFactory: ((CompiledCinematic) -> AudioTrack?)? = null
+    private var audioFactory: MediaFactory<AudioTrack>? = null
     private var audio: AudioTrack? = null
 
     /**
      * Create fresh viewer-local audio per scene. Joins stop outgoing audio before camera travel.
      */
-    public fun bindAudio(factory: (CompiledCinematic) -> AudioTrack?): Playback {
+    public fun bindAudio(factory: MediaFactory<AudioTrack>): Playback {
         check(fresh && source is CompiledCinematic && audioFactory == null)
         audioFactory = factory
         return this
@@ -274,14 +300,14 @@ private constructor(
 
     /**
      * Optional host callback for namespaced markers. Invoked once per arrival on this viewer's
-     * tick.
+     * tick. A callback failure terminates playback and releases its resources.
      */
-    public var onEvent: ((String, Arrival) -> Unit)? = null
+    public var onEvent: SceneEventListener? = null
 
     private fun dispatch(arrival: Arrival) {
         if (result != null) return
-        onArrival(arrival)
-        if (result == null) arrival.cue.scene?.event?.let { onEvent?.invoke(it, arrival) }
+        onArrival.accept(arrival)
+        if (result == null) arrival.cue.scene?.event?.let { onEvent?.onMarker(it, arrival) }
     }
 
     private fun environment() {
@@ -290,6 +316,7 @@ private constructor(
             view.environment(active.environment(seconds))
     }
 
+    @get:JvmSynthetic
     internal val fresh: Boolean
         get() = requested == null && result == null
 
@@ -427,6 +454,7 @@ private constructor(
         }
     }
 
+    @JvmSynthetic
     internal fun checkAttachment() {
         guarded { attached() }
     }
@@ -439,6 +467,7 @@ private constructor(
 
     // Group playback separates terrain readiness from camera attachment so the fastest viewer
     // cannot consume the first cue while another viewer is still waiting for chunks.
+    @JvmSynthetic
     internal fun prepareFrame(now: Long): Pos? = guarded {
         if (result != null || !attached()) return@guarded null
         val first = requested ?: now.also { requested = it }
@@ -449,6 +478,7 @@ private constructor(
         position(0.0).takeIf { view.prepare(it) }
     }
 
+    @JvmSynthetic
     internal fun begin(now: Long, pos: Pos) {
         guarded {
             if (result != null || !attached()) return
@@ -466,7 +496,7 @@ private constructor(
         previous = now
         environment()
         cues?.advance(0.0, paused || speed != 1.0)
-        visuals = visualFactory?.invoke(checkNotNull(plan))
+        visuals = visualFactory?.open(checkNotNull(plan))
         if (visuals != null) {
             displayed = position(0.0)
             if (displayed != pos) view.cut(displayed)
@@ -477,7 +507,7 @@ private constructor(
                 dialogue?.speaker,
             )
         }
-        audio = audioFactory?.invoke(checkNotNull(plan))
+        audio = audioFactory?.open(checkNotNull(plan))
         check(audio == null || audio?.plan === plan)
         audio?.frame(0.0, paused)
         timeline?.advanceTo(0.0, ::dispatch)
@@ -599,6 +629,7 @@ constructor(
         applyEffects(presentation.effectsAt(timeline, seconds))
     }
 
+    @JvmSynthetic
     internal fun cueEffects(names: List<String>) {
         applyEffects(
             (presentation.baseEffects +

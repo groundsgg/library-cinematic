@@ -2,9 +2,11 @@ package gg.grounds.cinematic.editor
 
 import gg.grounds.cinematic.core.Vec3
 import java.util.Locale
+import java.util.function.Consumer
+import java.util.function.Supplier
 
 /** Where to present a line. Only interactive lines hold the scene clock. */
-enum class DialogueMode {
+public enum class DialogueMode {
     SUBTITLE,
     SPATIAL,
     NARRATOR,
@@ -17,7 +19,7 @@ enum class DialogueMode {
  * @property id Stable catalog key.
  * @property fallback Readable source text if the requested translation is unavailable.
  */
-data class LineText(val id: String, val fallback: String) {
+public data class LineText(val id: String, val fallback: String) {
     init {
         require(id.matches(Regex("[a-z0-9._:/-]{1,128}")))
         require(
@@ -27,9 +29,9 @@ data class LineText(val id: String, val fallback: String) {
 }
 
 /** Resolve per viewer when a line opens. Missing translations use the authored fallback. */
-fun interface LineCatalog {
+public fun interface LineCatalog {
     /** Return plain text or null when the language or key is unavailable. */
-    fun resolve(locale: Locale, id: String): String?
+    public fun resolve(locale: Locale, id: String): String?
 }
 
 /**
@@ -41,18 +43,18 @@ fun interface LineCatalog {
  * @property duration Display time in scene seconds or input timeout in real seconds.
  * @property speaker Optional role ID, required for spatial dialogue.
  */
-class DialogueLine
+public class DialogueLine
 @JvmOverloads
 constructor(
-    val seconds: Double,
-    val text: LineText,
-    val mode: DialogueMode,
-    val duration: Double,
-    val speaker: String? = null,
+    public val seconds: Double,
+    public val text: LineText,
+    public val mode: DialogueMode,
+    public val duration: Double,
+    public val speaker: String? = null,
     choices: List<LineText> = emptyList(),
 ) {
     /** Ordered answers. The stable text ID, never the translated label, is returned. */
-    val choices: List<LineText> = java.util.List.copyOf(choices)
+    public val choices: List<LineText> = java.util.List.copyOf(choices)
 
     init {
         require(seconds.isFinite() && seconds >= 0 && duration in 0.05..600.0)
@@ -63,7 +65,7 @@ constructor(
 }
 
 /** Exactly one terminal state for each opened question. */
-enum class ReplyKind {
+public enum class ReplyKind {
     ANSWER,
     TIMEOUT,
     CANCELLED,
@@ -78,30 +80,31 @@ enum class ReplyKind {
  * @property kind How the handoff ended.
  * @property answer Chosen ID for an explicit answer, otherwise null.
  */
-data class DialogueResult
+@ConsistentCopyVisibility
+public data class DialogueResult
 internal constructor(val line: DialogueLine, val kind: ReplyKind, val answer: String?)
 
 /** One presentation lease. Close removes this line and restores its input controls. */
-interface DialoguePanel : AutoCloseable {
+public interface DialoguePanel : AutoCloseable {
     /** Refresh a moving speaker's head position in scene coordinates. */
-    fun move(head: Vec3?) {}
+    public fun move(head: Vec3?) {}
 }
 
 /**
  * Optional bridge to the host's UI or dialogue engine. Present [DialoguePrompt.text] accessibly.
  */
-fun interface DialoguePort {
+public fun interface DialoguePort {
     /** Acquire one panel. Roll back any partial acquisition if this method throws. */
-    fun open(prompt: DialoguePrompt): DialoguePanel
+    public fun open(prompt: DialoguePrompt): DialoguePanel
 }
 
 /** A localized single-use prompt. Submit responses on the playback thread. */
-class DialoguePrompt
+public class DialoguePrompt
 internal constructor(
     /** Definition of this prompt. */
-    val line: DialogueLine,
+    public val line: DialogueLine,
     /** Initial speaker head in scene coordinates, if present. */
-    val head: Vec3?,
+    public val head: Vec3?,
     private val locale: Locale,
     private val catalog: LineCatalog,
 ) {
@@ -109,17 +112,17 @@ internal constructor(
         catalog.resolve(locale, value.id)?.takeUnless { it.isBlank() } ?: value.fallback
 
     /** Localized line, also usable for chat or screen readers. */
-    val text = local(line.text)
+    public val text: String = local(line.text)
     /** Ordered localized labels by stable answer ID. */
-    val choices: Map<String, String> =
+    public val choices: Map<String, String> =
         java.util.Collections.unmodifiableMap(line.choices.associate { it.id to local(it) })
-    internal var reply: DialogueResult? = null
+    @get:JvmSynthetic @set:JvmSynthetic internal var reply: DialogueResult? = null
 
     /** Returns false for stale, duplicate or unknown answers. */
-    fun answer(id: String): Boolean = id in choices && submit(ReplyKind.ANSWER, id)
+    public fun answer(id: String): Boolean = id in choices && submit(ReplyKind.ANSWER, id)
 
     /** Dismiss the question without selecting an answer. */
-    fun cancel(): Boolean = submit(ReplyKind.CANCELLED, null)
+    public fun cancel(): Boolean = submit(ReplyKind.CANCELLED, null)
 
     private fun submit(kind: ReplyKind, id: String?): Boolean {
         if (reply != null || choices.isEmpty()) return false
@@ -130,16 +133,19 @@ internal constructor(
 
 /**
  * Per-viewer dialogue cursor. Clamp playback with [limit] before dispatching any frame. Poll
- * [waiting] even while paused. The caller owns the camera throughout the handoff.
+ * [waiting] even while paused. The caller owns the camera throughout the handoff. Serialize input,
+ * frames and close on the viewer thread. Each interactive outcome runs on that thread after the
+ * panel close attempt, including cancellation. Close standalone tracks on exit. Once attached to
+ * playback, the player controller owns cleanup.
  */
-class DialogueTrack(
+public class DialogueTrack(
     /** The exact sequence whose actor IDs and duration were validated. */
-    val plan: CompiledCinematic,
+    public val plan: CompiledCinematic,
     lines: List<DialogueLine>,
-    private val locale: () -> Locale,
+    private val locale: Supplier<Locale>,
     private val catalog: LineCatalog,
     private val port: DialoguePort,
-    private val outcome: (DialogueResult) -> Unit,
+    private val outcome: Consumer<DialogueResult>,
 ) : AutoCloseable {
     private val lines = lines.toList()
     private val actors = plan.stage.actors.associateBy { it.id }
@@ -154,15 +160,15 @@ class DialogueTrack(
     }
 
     /** True when control belongs to a question. */
-    val blocked
+    public val blocked: Boolean
         get() = prompt?.line?.mode == DialogueMode.INTERACTIVE
 
     /** ID of the actor currently speaking. */
-    val speaker
+    public val speaker: String?
         get() = prompt?.line?.speaker
 
     /** Preserve each interactive boundary even across long server ticks. */
-    fun limit(seconds: Double): Double {
+    public fun limit(seconds: Double): Double {
         require(seconds.isFinite() && seconds >= 0)
         for (i in next until lines.size) {
             val line = lines[i]
@@ -173,7 +179,7 @@ class DialogueTrack(
     }
 
     /** Open due lines after positioning the camera. Resolve anchors relative to the scene. */
-    fun frame(seconds: Double, now: Long, lookup: AnchorLookup?) {
+    public fun frame(seconds: Double, now: Long, lookup: AnchorLookup?) {
         check(!closed && !blocked)
         require(limit(seconds) == seconds)
         fun head(id: String?) = id?.let {
@@ -189,7 +195,7 @@ class DialogueTrack(
             val line = lines[next++]
             if (line.mode != DialogueMode.INTERACTIVE && seconds >= line.seconds + line.duration)
                 continue
-            val request = DialoguePrompt(line, head(line.speaker), locale(), catalog)
+            val request = DialoguePrompt(line, head(line.speaker), locale.get(), catalog)
             val lease = port.open(request)
             if (closed) {
                 request.cancel()
@@ -204,7 +210,7 @@ class DialogueTrack(
     }
 
     /** Poll a held question using monotonic wall time. Timeouts win on the deadline tick. */
-    fun waiting(now: Long): Boolean {
+    public fun waiting(now: Long): Boolean {
         if (!blocked) return false
         val current = checkNotNull(prompt)
         if (now - opened >= (current.line.duration * 1e9).toLong()) release(ReplyKind.TIMEOUT)
@@ -224,21 +230,22 @@ class DialogueTrack(
         try {
             lease?.close()
         } finally {
-            if (current.line.mode == DialogueMode.INTERACTIVE) outcome(reply)
+            if (current.line.mode == DialogueMode.INTERACTIVE) outcome.accept(reply)
         }
     }
 
     /** Invalidate pending input before releasing the speaker and camera. */
-    fun stop(reason: ReplyKind) {
+    public fun stop(reason: ReplyKind) {
         require(reason != ReplyKind.ANSWER)
         closed = true
         release(reason)
     }
 
     /** Cancel any open question. Safe to repeat. */
-    override fun close() = stop(ReplyKind.CANCELLED)
+    override fun close(): Unit = stop(ReplyKind.CANCELLED)
 }
 
+@JvmSynthetic
 internal fun validateDialogue(duration: Double, lines: List<DialogueLine>, actors: Set<String>) {
     require(lines.size <= 1024)
     for ((i, line) in lines.withIndex()) {

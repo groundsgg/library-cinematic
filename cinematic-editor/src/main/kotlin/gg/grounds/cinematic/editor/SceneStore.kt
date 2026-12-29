@@ -8,7 +8,7 @@ import java.nio.file.*
  * and must prevent concurrent directory replacement. The store rejects symbolic links, including
  * links in the parent chain. Atomic replacement requires filesystem support.
  */
-class SceneStore
+public class SceneStore
 @JvmOverloads
 constructor(directory: Path, private val validator: SceneValidator = SceneValidator()) {
     private val root = directory.toAbsolutePath().normalize()
@@ -35,7 +35,7 @@ constructor(directory: Path, private val validator: SceneValidator = SceneValida
     }
 
     /** Read at most one byte beyond the limit before decoding and validating. */
-    fun load(id: String): SceneResult =
+    public fun load(id: String): SceneResult =
         access(id) { file ->
             val bytes =
                 Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS).use {
@@ -56,7 +56,7 @@ constructor(directory: Path, private val validator: SceneValidator = SceneValida
      * Validate before writing. Stage bytes in the destination directory and replace the old file
      * only with an atomic move. A filesystem without atomic moves returns [SceneError.IO_ERROR].
      */
-    fun save(id: String, source: String): SceneResult {
+    public fun save(id: String, source: String): SceneResult {
         val result = validator.validate(id, source)
         if (result.problem != null) return result
         return access(id) { file ->

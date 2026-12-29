@@ -12,12 +12,16 @@ import java.util.Collections
  * @property sequence Authored shots, cues and stage tracks.
  * @throws IllegalArgumentException for invalid IDs, missing paths or invalid playback timings.
  */
-class SceneDocument(val id: String, paths: Map<String, CameraPath>, val sequence: Cinematic) {
+public class SceneDocument(
+    public val id: String,
+    paths: Map<String, CameraPath>,
+    public val sequence: Cinematic,
+) {
     /** Snapshot of up to 128 local paths, ordered by ID for reproducible exports. */
-    val paths: Map<String, CameraPath> = Collections.unmodifiableMap(paths.toSortedMap())
+    public val paths: Map<String, CameraPath> = Collections.unmodifiableMap(paths.toSortedMap())
 
     /** Validated playback plan with all shot references resolved. */
-    val plan: CompiledCinematic
+    public val plan: CompiledCinematic
 
     init {
         require(assetId.matches(id)) { "Invalid scene ID" }
@@ -32,15 +36,15 @@ class SceneDocument(val id: String, paths: Map<String, CameraPath>, val sequence
     }
 
     /** Encode only authored scene data as a version 1 document. */
-    fun toJson(): String = AssetJson.scene(this)
+    public fun toJson(): String = AssetJson.scene(this)
 
     /** Portable scene decoding. */
-    companion object {
+    public companion object {
         /**
          * Parse a scene in memory without reading or rewriting any referenced files.
          *
          * @throws IllegalArgumentException for malformed data or an unsupported document version.
          */
-        @JvmStatic fun fromJson(json: String): SceneDocument = AssetJson.readScene(json)
+        @JvmStatic public fun fromJson(json: String): SceneDocument = AssetJson.readScene(json)
     }
 }

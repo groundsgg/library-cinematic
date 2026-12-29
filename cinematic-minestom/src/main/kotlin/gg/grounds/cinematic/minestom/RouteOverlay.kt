@@ -43,6 +43,7 @@ private class Piece(val center: Vec, val type: EntityType, val attributes: () ->
 }
 
 // Rotate the local Z axis onto the segment, including vertical and reversed legs.
+@JvmSynthetic
 internal fun rotation(direction: Vec): FloatArray {
     val yaw = atan2(direction.x(), direction.z()) / 2
     val pitch = -asin(direction.y().coerceIn(-1.0, 1.0)) / 2

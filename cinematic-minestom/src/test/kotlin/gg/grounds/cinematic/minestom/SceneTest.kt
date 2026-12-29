@@ -83,7 +83,7 @@ class SceneTest {
             Cinematic(List(3) { draft.cinematic("flight").shots.single() }).compile { draft.path!! }
         val run = Playback(sequence, Vec.ZERO, a)
         val seen = mutableListOf<String>()
-        run.onEvent = { name, arrival ->
+        run.onEvent = SceneEventListener { name, arrival ->
             seen += "$name/${arrival.shot}"
             if (arrival.shot == 1) run.stop()
         }
@@ -94,6 +94,20 @@ class SceneTest {
         assertEquals(Result.INTERRUPTED, run.result)
         assertEquals(1, a.closes)
         assertEquals(1, a.frames.size)
+    }
+
+    @Test
+    fun markerFailureClosesTheViewBeforeNotifyingCompletion() {
+        val arrivals = mutableListOf<Int>()
+        val run = Playback(plan, Vec.ZERO, a) { arrivals += it.point }
+        val completed = run.completion.thenApply { it to a.closes }
+        run.onEvent = SceneEventListener { _, _ -> error("marker failed") }
+        val failure = assertFailsWith<IllegalStateException> { run.tick(0) }
+        assertEquals("marker failed", failure.message)
+        run.close()
+        assertEquals(listOf(0), arrivals)
+        assertEquals(Result.FAILED to 1, completed.toCompletableFuture().join())
+        assertEquals(1, a.closes)
     }
 
     @Test

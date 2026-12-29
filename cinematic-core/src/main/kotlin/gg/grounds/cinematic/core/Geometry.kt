@@ -14,15 +14,15 @@ public data class Vec3(public val x: Double, public val y: Double, public val z:
         require(x.isFinite() && y.isFinite() && z.isFinite()) { "Coordinates must be finite" }
     }
 
-    internal operator fun plus(v: Vec3) = Vec3(x + v.x, y + v.y, z + v.z)
+    @JvmSynthetic internal operator fun plus(v: Vec3) = Vec3(x + v.x, y + v.y, z + v.z)
 
-    internal operator fun minus(v: Vec3) = Vec3(x - v.x, y - v.y, z - v.z)
+    @JvmSynthetic internal operator fun minus(v: Vec3) = Vec3(x - v.x, y - v.y, z - v.z)
 
-    internal operator fun times(t: Double) = Vec3(x * t, y * t, z * t)
+    @JvmSynthetic internal operator fun times(t: Double) = Vec3(x * t, y * t, z * t)
 
-    internal fun mix(v: Vec3, t: Double) = this + (v - this) * t
+    @JvmSynthetic internal fun mix(v: Vec3, t: Double) = this + (v - this) * t
 
-    internal fun distance(v: Vec3) = Math.hypot(Math.hypot(x - v.x, y - v.y), z - v.z)
+    @JvmSynthetic internal fun distance(v: Vec3) = Math.hypot(Math.hypot(x - v.x, y - v.y), z - v.z)
 }
 
 /** Interpolation of camera positions between nodes. */
@@ -43,6 +43,7 @@ public enum class Easing {
      */
     SMOOTHSTEP;
 
+    @JvmSynthetic
     internal fun progress(u: Double): Double =
         when (this) {
             CONSTANT -> u
@@ -92,6 +93,7 @@ internal data class Cubic(val a: Vec3, val b: Vec3, val c: Vec3, val d: Vec3) {
 
     // The difference from the chord is itself a Bezier curve. Its control polygon
     // bounds both lateral deviation and uneven parameter speed on straight lines.
+    @JvmSynthetic
     fun flatten(tolerance: Double, emit: (Double, Vec3) -> Unit) {
         require(tolerance.isFinite() && tolerance > 0) { "Invalid path tolerance" }
         fun split(q: Cubic, lo: Double, hi: Double, depth: Int) {
@@ -119,6 +121,7 @@ internal data class Cubic(val a: Vec3, val b: Vec3, val c: Vec3, val d: Vec3) {
 
 // Convert nonuniform Catmull-Rom tangents to Bezier controls once per leg.
 // One-sided endpoint tangents are equivalent to reflected phantom points.
+@JvmSynthetic
 internal fun path(points: List<Point>, i: Int, curve: Curve, legs: List<Leg>): Cubic {
     val a = points[i].position
     val d = points[i + 1].position
@@ -149,7 +152,7 @@ internal fun path(points: List<Point>, i: Int, curve: Curve, legs: List<Leg>): C
 
 // Equal steps in the cubic parameter do not cover equal distances. Cache a distance-to-parameter
 // table once so each viewer can sample the original curve at constant speed with one binary search.
-internal class Arc(val cubic: Cubic, consume: () -> Unit) {
+internal class Arc(val cubic: Cubic, consume: Runnable) {
     private val distances = ArrayList<Double>()
     private val parameters = ArrayList<Double>()
     val length: Double
@@ -160,7 +163,7 @@ internal class Arc(val cubic: Cubic, consume: () -> Unit) {
         distances.add(0.0)
         parameters.add(0.0)
         cubic.flatten(0.0001) { t, p ->
-            consume()
+            consume.run()
             val next = length + previous.distance(p)
             require(next.isFinite() && next > length) { "Unresolvable path segment" }
             distances.add(next)

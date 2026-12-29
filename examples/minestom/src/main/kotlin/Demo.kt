@@ -130,11 +130,12 @@ fun main(args: Array<String>) {
                 Playback(flight, Vec.ZERO, DisplayCamera(player, Window(player)))
             }
         }
-    editor.previewDraft = { player, draft ->
-        active.computeIfAbsent(player) {
-            Playback.sequence(draft.compile(), Vec.ZERO, player, Window(player))
+    editor.previewDraft =
+        java.util.function.BiConsumer { player, draft ->
+            active.computeIfAbsent(player) {
+                Playback.sequence(draft.compile(), Vec.ZERO, player, Window(player))
+            }
         }
-    }
     team = TeamDemo({ it.isOnline && it.instance === world && !active.containsKey(it) }, editor)
     MinecraftServer.getCommandManager().register(team)
     MinecraftServer.getCommandManager().register(editor)

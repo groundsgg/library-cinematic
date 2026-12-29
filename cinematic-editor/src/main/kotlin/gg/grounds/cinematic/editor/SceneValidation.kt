@@ -1,7 +1,7 @@
 package gg.grounds.cinematic.editor
 
 /** Stable identifiers for localized diagnostics. Persist names, never ordinals. */
-enum class SceneError {
+public enum class SceneError {
     /** Invalid JSON or a value outside the document schema. */
     MALFORMED,
     /** No reader exists for the declared scene version. */
@@ -34,15 +34,15 @@ enum class SceneError {
  * @property code Machine-readable category.
  * @property path JSON field path starting at $. Array indices are zero-based. File errors use $.
  */
-data class SceneProblem(val code: SceneError, val path: String)
+public data class SceneProblem(val code: SceneError, val path: String)
 
 /**
  * Inspect a compiled document without acquiring resources. Return null on success. Report missing
  * host features with [SceneError.MISSING_CAPABILITY]. Unexpected exceptions propagate.
  */
-fun interface SceneCheck {
+public fun interface SceneCheck {
     /** Check a track or inspect a host capability snapshot. */
-    fun check(scene: SceneDocument): SceneProblem?
+    public fun check(scene: SceneDocument): SceneProblem?
 }
 
 /**
@@ -53,11 +53,11 @@ fun interface SceneCheck {
  * @property document Validated scene available on success.
  * @property problem First failure, if any.
  */
-class SceneResult
+public class SceneResult
 private constructor(
-    val assetId: String,
-    val document: SceneDocument?,
-    val problem: SceneProblem?,
+    public val assetId: String,
+    public val document: SceneDocument?,
+    public val problem: SceneProblem?,
 ) {
     internal constructor(scene: SceneDocument) : this(scene.id, scene, null)
 
@@ -67,6 +67,7 @@ private constructor(
 internal class SceneFault(val problem: SceneProblem, message: String) :
     IllegalArgumentException(message)
 
+@JvmSynthetic
 internal fun failScene(
     code: SceneError,
     path: String,
@@ -77,14 +78,14 @@ internal fun failScene(
  * Shared preflight for editors, bundle validation and playback. Runs [checks] in order after the
  * built-in format, timing and reference checks. Supply pure checks and no live actor handles.
  */
-class SceneValidator(vararg checks: SceneCheck) {
+public class SceneValidator(vararg checks: SceneCheck) {
     private val checks = checks.toList()
 
     /**
      * Validate UTF-8 scene text for [id]. No check is invoked for malformed input or a mismatched
      * ID.
      */
-    fun validate(id: String, source: String): SceneResult {
+    public fun validate(id: String, source: String): SceneResult {
         if (!assetId.matches(id))
             return SceneResult(id, SceneProblem(SceneError.INVALID_ID, "$.id"))
         val scene =
@@ -103,8 +104,8 @@ class SceneValidator(vararg checks: SceneCheck) {
     }
 
     /** Format limits shared with the file store. */
-    companion object {
+    public companion object {
         /** Maximum encoded document length in bytes, inclusive. */
-        const val MAX_BYTES = 256 * 1024
+        public const val MAX_BYTES: Int = 256 * 1024
     }
 }

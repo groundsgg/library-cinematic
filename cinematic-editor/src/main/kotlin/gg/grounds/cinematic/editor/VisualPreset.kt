@@ -3,9 +3,10 @@ package gg.grounds.cinematic.editor
 import gg.grounds.cinematic.core.EffectKey
 import gg.grounds.cinematic.core.Pose
 import java.util.Collections
+import java.util.function.Supplier
 
 /** Renderer responsibilities. Providers own only the state they change. */
-enum class VisualChannel {
+public enum class VisualChannel {
     /** Transform the sampled camera pose. */
     CAMERA,
     /** Viewer-local overlay or filter. */
@@ -24,7 +25,7 @@ enum class VisualChannel {
  * @property channel Type of output.
  * @property id Namespaced provider ID.
  */
-data class VisualEffect(val channel: VisualChannel, val id: String) {
+public data class VisualEffect(val channel: VisualChannel, val id: String) {
     init {
         require(id.matches(Regex("[a-z0-9._-]+:[a-z0-9._/-]+")))
     }
@@ -36,12 +37,12 @@ data class VisualEffect(val channel: VisualChannel, val id: String) {
  *
  * @property effect Preferred provider.
  */
-class VisualLayer(
-    val effect: VisualEffect,
+public class VisualLayer(
+    public val effect: VisualEffect,
     keys: List<EffectKey>,
     fallbacks: List<VisualEffect> = emptyList(),
 ) {
-    internal val choices = listOf(effect) + fallbacks
+    @get:JvmSynthetic internal val choices = listOf(effect) + fallbacks
     private val samples = keys.toList()
 
     init {
@@ -52,7 +53,7 @@ class VisualLayer(
     }
 
     /** Linear interpolation. Zero before the first key. Hold the final value until teardown. */
-    fun intensity(seconds: Double): Double {
+    public fun intensity(seconds: Double): Double {
         require(seconds.isFinite() && seconds >= 0)
         val index = samples.binarySearchBy(seconds) { it.seconds }
         if (index >= 0) return samples[index].intensity
@@ -66,31 +67,31 @@ class VisualLayer(
 }
 
 /** Per-viewer provider lease. Save the previous state on acquisition and restore it on close. */
-interface VisualLease : AutoCloseable {
+public interface VisualLease : AutoCloseable {
     /** Apply an absolute frame. Return the incoming pose unchanged for non-camera output. */
-    fun render(seconds: Double, intensity: Double, pose: Pose): Pose
+    public fun render(seconds: Double, intensity: Double, pose: Pose): Pose
 }
 
 /** Viewer-specific capability registry. Register only supported filters and shaders. */
-class VisualRegistry(private val packed: Boolean) {
-    private val factories = mutableMapOf<VisualEffect, () -> VisualLease>()
+public class VisualRegistry(private val packed: Boolean) {
+    private val factories = mutableMapOf<VisualEffect, Supplier<VisualLease>>()
 
     /** Register once. Factories must roll back partial acquisition if they throw. */
-    fun register(effect: VisualEffect, open: () -> VisualLease): VisualRegistry {
+    public fun register(effect: VisualEffect, open: Supplier<VisualLease>): VisualRegistry {
         require(effect !in factories)
         factories[effect] = open
         return this
     }
 
     /** Whether this viewer can use the provider, including resource-pack readiness. */
-    fun supports(effect: VisualEffect) =
+    public fun supports(effect: VisualEffect): Boolean =
         effect in factories && (packed || effect.channel != VisualChannel.PACK)
 
-    internal fun acquire(effect: VisualEffect) = factories.getValue(effect).invoke()
+    @JvmSynthetic internal fun acquire(effect: VisualEffect) = factories.getValue(effect).get()
 }
 
 /** Reusable ordered composition. Camera transforms see the preceding layers' output. */
-class VisualPreset(vararg layers: VisualLayer) {
+public class VisualPreset(vararg layers: VisualLayer) {
     private val layers = layers.toList()
 
     init {
@@ -98,10 +99,11 @@ class VisualPreset(vararg layers: VisualLayer) {
     }
 
     /** Append another preset without changing either source. */
-    operator fun plus(other: VisualPreset) = VisualPreset(*(layers + other.layers).toTypedArray())
+    public operator fun plus(other: VisualPreset): VisualPreset =
+        VisualPreset(*(layers + other.layers).toTypedArray())
 
     /** Resolve before acquiring any state. A provider may only own one active layer per session. */
-    fun open(registry: VisualRegistry): VisualSession {
+    public fun open(registry: VisualRegistry): VisualSession {
         val resolved = layers.map { layer ->
             layer to layer.choices.firstOrNull(registry::supports)
         }
@@ -112,18 +114,18 @@ class VisualPreset(vararg layers: VisualLayer) {
 }
 
 /** A single scene or editor preview. Rendering or acquisition failure releases all prior leases. */
-class VisualSession
+public class VisualSession
 internal constructor(resolved: List<Pair<VisualLayer, VisualEffect?>>, registry: VisualRegistry) :
     AutoCloseable {
     private val leases = mutableListOf<Pair<VisualLayer, VisualLease>>()
     private var closed = false
     /** Selected capabilities by preferred ID, including any substitutions. */
-    val selected: Map<VisualEffect, VisualEffect> =
+    public val selected: Map<VisualEffect, VisualEffect> =
         Collections.unmodifiableMap(
             resolved.mapNotNull { (layer, key) -> key?.let { layer.effect to it } }.toMap()
         )
     /** Unavailable effects with no usable fallback. */
-    val skipped: List<VisualEffect> =
+    public val skipped: List<VisualEffect> =
         Collections.unmodifiableList(resolved.filter { it.second == null }.map { it.first.effect })
 
     init {
@@ -134,7 +136,7 @@ internal constructor(resolved: List<Pair<VisualLayer, VisualEffect?>>, registry:
     }
 
     /** Sample the preset at camera time. Supports backward seeks and repeated previews. */
-    fun render(seconds: Double, pose: Pose): Pose = guarded {
+    public fun render(seconds: Double, pose: Pose): Pose = guarded {
         require(seconds.isFinite() && seconds >= 0)
         leases.fold(pose) { current, (layer, lease) ->
             lease.render(seconds, layer.intensity(seconds), current)
@@ -142,7 +144,7 @@ internal constructor(resolved: List<Pair<VisualLayer, VisualEffect?>>, registry:
     }
 
     /** Render the current editor frame without advancing its clock. */
-    fun preview(clock: PreviewClock, pose: Pose) = render(clock.seconds, pose)
+    public fun preview(clock: PreviewClock, pose: Pose): Pose = render(clock.seconds, pose)
 
     private inline fun <T> guarded(block: () -> T): T {
         check(!closed)

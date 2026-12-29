@@ -5,7 +5,7 @@ import java.util.Collections
 import kotlin.math.*
 
 /** How a host resolves an actor. Shared world control always requires explicit authorization. */
-enum class ActorSource {
+public enum class ActorSource {
     /** Temporary instance created from a catalog model. */
     MODEL,
     /** Private copy of an existing character. */
@@ -15,7 +15,7 @@ enum class ActorSource {
 }
 
 /** Automatic clip selection during a leg. */
-enum class Motion {
+public enum class Motion {
     /** Regular movement. */
     WALK,
     /** Fast movement. */
@@ -30,8 +30,9 @@ enum class Motion {
 
 private val resource = Regex("[a-zA-Z0-9_][a-zA-Z0-9_.:/-]{0,127}")
 
-internal fun coordinate(v: Vec3) = maxOf(abs(v.x), abs(v.y), abs(v.z)) <= 3e7
+@JvmSynthetic internal fun coordinate(v: Vec3) = maxOf(abs(v.x), abs(v.y), abs(v.z)) <= 3e7
 
+@JvmSynthetic
 internal fun distance(a: Vec3, b: Vec3) = hypot(hypot(a.x - b.x, a.z - b.z), a.y - b.y)
 
 private fun mix(a: Vec3, b: Vec3, t: Double) =
@@ -50,7 +51,7 @@ private fun <T> snapshot(items: List<T>): List<T> = Collections.unmodifiableList
  * @property cut Jump to the next point after holding.
  * @property custom Model clip ID for custom motion.
  */
-data class Waypoint
+public data class Waypoint
 @JvmOverloads
 constructor(
     val position: Vec3,
@@ -80,7 +81,7 @@ constructor(
  * @property speed Playback multiplier.
  * @property blend Transition time in seconds for renderers supporting blending.
  */
-data class ClipWindow
+public data class ClipWindow
 @JvmOverloads
 constructor(
     val start: Double,
@@ -111,7 +112,7 @@ constructor(
  * @property transition Seconds to blend from the preceding target.
  * @property easing Angular interpolation curve.
  */
-data class FocusKey
+public data class FocusKey
 @JvmOverloads
 constructor(
     val start: Double,
@@ -140,7 +141,12 @@ constructor(
  * @property automatic Suggested motion or idle clip.
  * @property since Sequence time at which this movement started.
  */
-data class RootPose(val position: Vec3, val yaw: Double, val automatic: String, val since: Double)
+public data class RootPose(
+    val position: Vec3,
+    val yaw: Double,
+    val automatic: String,
+    val since: Double,
+)
 
 /**
  * Resolved animation. Missing idle means a neutral pose.
@@ -149,7 +155,7 @@ data class RootPose(val position: Vec3, val yaw: Double, val automatic: String, 
  * @property seconds Sample time within the clip, never wall time.
  * @property blend Requested blend duration, zero for automatic movement.
  */
-data class ClipPose(val clip: String?, val seconds: Double, val blend: Double)
+public data class ClipPose(val clip: String?, val seconds: Double, val blend: Double)
 
 /**
  * A named role and its reproducible movement and animation tracks.
@@ -161,25 +167,25 @@ data class ClipPose(val clip: String?, val seconds: Double, val blend: Double)
  * @param clips Non-overlapping manual clip windows.
  * @param gaze Timed head targets.
  */
-class Actor
+public class Actor
 @JvmOverloads
 constructor(
-    val id: String,
-    val reference: String,
+    public val id: String,
+    public val reference: String,
     points: List<Waypoint>,
-    val source: ActorSource = ActorSource.MODEL,
+    public val source: ActorSource = ActorSource.MODEL,
     clips: List<ClipWindow> = emptyList(),
     gaze: List<FocusKey> = emptyList(),
 ) {
     /** Immutable route. */
-    val points = snapshot(points)
+    public val points: List<Waypoint> = snapshot(points)
     /** Explicit animations. */
-    val clips = snapshot(clips)
+    public val clips: List<ClipWindow> = snapshot(clips)
     /** Head tracking keys. */
-    val gaze = snapshot(gaze)
+    public val gaze: List<FocusKey> = snapshot(gaze)
     private val times = DoubleArray(points.size)
     /** Time at which movement and the last hold finish. */
-    val end: Double
+    public val end: Double
 
     init {
         require(assetId.matches(id) && id !in reserved && resource.matches(reference))
@@ -198,7 +204,7 @@ constructor(
     }
 
     /** Sample a route directly, including zero-time cuts. The incoming point owns the boundary. */
-    fun root(seconds: Double): RootPose {
+    public fun root(seconds: Double): RootPose {
         require(seconds.isFinite())
         val t = seconds.coerceAtLeast(0.0)
         val i = times.indexOfLast { it <= t }
@@ -220,7 +226,7 @@ constructor(
      * motion.
      */
     @JvmOverloads
-    fun animation(
+    public fun animation(
         seconds: Double,
         lengths: Map<String, Double>,
         speaking: Boolean = false,
@@ -244,9 +250,9 @@ constructor(
 private val reserved = setOf("camera", "player", "fixed", "recorded")
 
 /** Resolves a moving subject or a custom model anchor in local scene space, null if absent. */
-fun interface AnchorLookup {
+public fun interface AnchorLookup {
     /** Resolve at the same instant as camera sampling. */
-    fun find(target: String, anchor: String, seconds: Double): Vec3?
+    public fun find(target: String, anchor: String, seconds: Double): Vec3?
 }
 
 /**
@@ -255,16 +261,16 @@ fun interface AnchorLookup {
  * @param actors Roles in authoring order.
  * @param focus Camera targets in time order.
  */
-class Stage
+public class Stage
 @JvmOverloads
 constructor(actors: List<Actor> = emptyList(), focus: List<FocusKey> = emptyList()) {
     /** All roles. */
-    val actors = snapshot(actors)
+    public val actors: List<Actor> = snapshot(actors)
     /** Camera tracking. */
-    val focus = snapshot(focus)
+    public val focus: List<FocusKey> = snapshot(focus)
     private val roles = this.actors.associateBy { it.id }
     /** True when old camera-only encoding is sufficient. */
-    val empty
+    public val empty: Boolean
         get() = actors.isEmpty() && focus.isEmpty()
 
     init {
@@ -303,7 +309,7 @@ constructor(actors: List<Actor> = emptyList(), focus: List<FocusKey> = emptyList
     }
 
     /** Validate against the resolved sequence length before taking control. */
-    fun validate(duration: Double) {
+    public fun validate(duration: Double) {
         require(duration.isFinite() && duration >= 0)
         fun check(end: Double, field: String) {
             if (end > duration + 1e-8)
@@ -325,7 +331,12 @@ constructor(actors: List<Actor> = emptyList(), focus: List<FocusKey> = emptyList
 
     /** Resolve gaze from a recorded pose. Supply camera and player positions through [lookup]. */
     @JvmOverloads
-    fun look(owner: String, seconds: Double, base: Pose, lookup: AnchorLookup? = null): Pose {
+    public fun look(
+        owner: String,
+        seconds: Double,
+        base: Pose,
+        lookup: AnchorLookup? = null,
+    ): Pose {
         require(seconds.isFinite())
         val keys = if (owner == "camera") focus else roles.getValue(owner).gaze
         val i = keys.indexOfLast { it.start <= seconds }

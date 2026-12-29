@@ -1,14 +1,15 @@
 package gg.grounds.cinematic.editor
 
 import gg.grounds.cinematic.core.*
+import java.util.function.Supplier
 
 /**
  * Mutable single-viewer editing session with bounded undo and redo. Serialize calls on the host
  * thread.
  */
-open class RouteEditor(private val files: DraftFiles) {
+public open class RouteEditor(private val files: DraftFiles) {
     /** Current immutable snapshot. Failed validation leaves it unchanged. */
-    var draft = CameraDraft()
+    public var draft: CameraDraft = CameraDraft()
         private set
 
     private data class Snapshot(val draft: CameraDraft, val index: Int?)
@@ -16,11 +17,11 @@ open class RouteEditor(private val files: DraftFiles) {
     private val undo = ArrayDeque<Snapshot>()
     private val redo = ArrayDeque<Snapshot>()
     /** Hosts can display history actions only when available. */
-    val canUndo
+    public val canUndo: Boolean
         get() = undo.isNotEmpty()
 
     /** True after undo until the next divergent edit. */
-    val canRedo
+    public val canRedo: Boolean
         get() = redo.isNotEmpty()
 
     private fun history(from: ArrayDeque<Snapshot>, to: ArrayDeque<Snapshot>) {
@@ -33,24 +34,24 @@ open class RouteEditor(private val files: DraftFiles) {
     }
 
     /** Restore an independent copy. Loading another document always starts a fresh history. */
-    fun recover(snapshot: CameraDraft) {
+    public fun recover(snapshot: CameraDraft) {
         replace(snapshot, null, true)
     }
 
     /** Zero-based selected node or null for the route overview. */
-    var selected: Int? = null
+    public var selected: Int? = null
         private set
 
     /** Whether the renderer should show route markers. */
-    var visible = true
+    public var visible: Boolean = true
         private set
 
     /** Last loaded or saved ID, or null for an unnamed draft. */
-    var name: String? = null
+    public var name: String? = null
         private set
 
     /** Checks the draft store for a validated file stem. */
-    fun exists(name: String): Boolean = files.exists(name)
+    public fun exists(name: String): Boolean = files.exists(name)
 
     private fun replace(next: CameraDraft, nextName: String? = name, reset: Boolean = false) {
         val route = next.flight?.polyline(0.025).orEmpty()
@@ -75,7 +76,7 @@ open class RouteEditor(private val files: DraftFiles) {
     }
 
     /** Replace the complete cast and camera targets as one reversible edit. */
-    fun setStage(stage: Stage) {
+    public fun setStage(stage: Stage) {
         val focus = selected
         replace(CameraDraft(draft.nodes, draft.pan, stage))
         selected = focus
@@ -84,7 +85,7 @@ open class RouteEditor(private val files: DraftFiles) {
     /**
      * Rename a role and all camera and head references atomically, preserving clip and path timing.
      */
-    fun renameActor(id: String, next: String) {
+    public fun renameActor(id: String, next: String) {
         val stage = draft.stage
         require(stage.actors.any { it.id == id })
         if (id == next) return
@@ -109,7 +110,7 @@ open class RouteEditor(private val files: DraftFiles) {
     }
 
     /** Assign one fixed target to a zero-based inclusive range in a single undo step. */
-    fun aim(range: IntRange, target: Vec3) {
+    public fun aim(range: IntRange, target: Vec3) {
         require(!range.isEmpty() && range.first >= 0 && range.last < draft.nodes.size)
         val nodes = draft.nodes.toMutableList()
         for (i in range) {
@@ -126,13 +127,13 @@ open class RouteEditor(private val files: DraftFiles) {
      * Inserts [key] in time order or replaces the key at that time. The chosen [easing] applies to
      * the whole pan.
      */
-    fun recordPan(key: PanKey, easing: Easing = draft.pan?.easing ?: Easing.SMOOTHSTEP) {
+    public fun recordPan(key: PanKey, easing: Easing = draft.pan?.easing ?: Easing.SMOOTHSTEP) {
         val keys = draft.pan?.keys.orEmpty().filterNot { it.seconds == key.seconds }
         setPan(Pan((keys + key).sortedBy { it.seconds }, easing))
     }
 
     /** Removes a zero-based key, clearing the pan when no keys remain. */
-    fun removePanKey(index: Int) {
+    public fun removePanKey(index: Int) {
         val pan = requireNotNull(draft.pan)
         require(index in pan.keys.indices)
         val keys = pan.keys.toMutableList()
@@ -141,7 +142,7 @@ open class RouteEditor(private val files: DraftFiles) {
     }
 
     /** Replaces the complete pan as one undoable edit. Pass null to restore path targets. */
-    fun setPan(pan: Pan?) {
+    public fun setPan(pan: Pan?) {
         if (pan?.keys == draft.pan?.keys && pan?.easing == draft.pan?.easing) return
         val focus = selected
         replace(CameraDraft(draft.nodes, pan, draft.stage))
@@ -149,7 +150,7 @@ open class RouteEditor(private val files: DraftFiles) {
     }
 
     /** Assigns [cue] at the zero-based [index] and sets the outgoing [cut] flag. */
-    fun timeline(index: Int, cue: Cue, cut: Boolean) {
+    public fun timeline(index: Int, cue: Cue, cut: Boolean) {
         val nodes = draft.nodes.toMutableList()
         val node = requireNotNull(nodes.getOrNull(index))
         val next = node.copy(cue = cue, outgoing = node.outgoing.copy(cut = cut))
@@ -165,7 +166,13 @@ open class RouteEditor(private val files: DraftFiles) {
      * mode unchanged.
      */
     @JvmOverloads
-    fun properties(index: Int, speed: Double, hold: Double, easing: Easing, cut: Boolean? = null) {
+    public fun properties(
+        index: Int,
+        speed: Double,
+        hold: Double,
+        easing: Easing,
+        cut: Boolean? = null,
+    ) {
         val nodes = draft.nodes.toMutableList()
         val node = requireNotNull(nodes.getOrNull(index))
         nodes[index] =
@@ -191,7 +198,7 @@ open class RouteEditor(private val files: DraftFiles) {
      * @throws IllegalArgumentException for invalid edits or unsupported commands.
      * @throws java.io.IOException for storage failures.
      */
-    fun edit(args: List<String>, capture: () -> Point): String {
+    public fun edit(args: List<String>, capture: Supplier<Point>): String {
 
         val op = args.first()
         val nodes = draft.nodes.toMutableList()
@@ -226,7 +233,7 @@ open class RouteEditor(private val files: DraftFiles) {
                             args.getOrNull(2)?.let { Easing.valueOf(it.uppercase()) }
                                 ?: draft.pan?.easing
                                 ?: Easing.SMOOTHSTEP
-                        val point = capture()
+                        val point = capture.get()
                         val x = point.lookAt.x - point.position.x
                         val y = point.lookAt.y - point.position.y
                         val z = point.lookAt.z - point.position.z
@@ -289,11 +296,11 @@ open class RouteEditor(private val files: DraftFiles) {
                 when (op) {
                     "add" -> {
                         arity(0)
-                        nodes.add(CameraNode(capture()))
+                        nodes.add(CameraNode(capture.get()))
                     }
                     "insert" -> {
                         arity(1)
-                        nodes.add(index(true), CameraNode(capture()))
+                        nodes.add(index(true), CameraNode(capture.get()))
                     }
                     "delete" -> {
                         arity(1)
@@ -310,10 +317,13 @@ open class RouteEditor(private val files: DraftFiles) {
                         nodes[i] =
                             when (op) {
                                 "target" ->
-                                    node.copy(point = node.point.copy(lookAt = capture().position))
+                                    node.copy(
+                                        point = node.point.copy(lookAt = capture.get().position)
+                                    )
                                 "move" ->
                                     node.copy(
-                                        point = capture().copy(holdSeconds = node.point.holdSeconds)
+                                        point =
+                                            capture.get().copy(holdSeconds = node.point.holdSeconds)
                                     )
                                 "hold" ->
                                     node.copy(

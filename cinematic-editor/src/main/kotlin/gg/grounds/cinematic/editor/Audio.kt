@@ -5,7 +5,7 @@ import java.util.Locale
 import kotlin.math.floor
 
 /** Independent sound categories. Speech attenuates only music and ambience. */
-enum class AudioBus {
+public enum class AudioBus {
     /** Score. */
     MUSIC,
     /** Background sound. */
@@ -31,7 +31,7 @@ enum class AudioBus {
  * @property fadeIn Seconds from silence to nominal gain.
  * @property fadeOut Seconds from nominal gain to silence.
  */
-data class AudioClip(
+public data class AudioClip(
     val asset: String,
     val bus: AudioBus,
     val start: Double,
@@ -65,7 +65,7 @@ data class AudioClip(
  * @property gain Change volume during playback, including fades and ducking.
  * @property spatial Move the source while playing.
  */
-data class AudioCapabilities(
+public data class AudioCapabilities(
     val seek: Boolean = false,
     val gain: Boolean = false,
     val spatial: Boolean = false,
@@ -80,7 +80,7 @@ data class AudioCapabilities(
  * @property volume Effective gain.
  * @property position Scene-space origin or null for listener-relative playback.
  */
-data class AudioFrame(
+public data class AudioFrame(
     val key: String,
     val bus: AudioBus,
     val offset: Double,
@@ -89,18 +89,18 @@ data class AudioFrame(
 )
 
 /** One owned sound. Close stops it. */
-interface AudioVoice : AutoCloseable {
+public interface AudioVoice : AutoCloseable {
     /** Apply live gain or movement. Offset describes time and does not request another start. */
-    fun update(frame: AudioFrame) {}
+    public fun update(frame: AudioFrame) {}
 }
 
 /** Viewer-local output. Roll back partial acquisition if start throws. */
-interface AudioRenderer {
+public interface AudioRenderer {
     /** Stable controls for the lifetime of a track. */
-    val capabilities: AudioCapabilities
+    public val capabilities: AudioCapabilities
 
     /** Play a single iteration. */
-    fun start(frame: AudioFrame): AudioVoice
+    public fun start(frame: AudioFrame): AudioVoice
 }
 
 /**
@@ -113,18 +113,20 @@ interface AudioRenderer {
  *
  * @property plan Scene supplying role trajectories.
  */
-class AudioTrack(
-    val plan: CompiledCinematic,
+public class AudioTrack
+@JvmOverloads
+constructor(
+    public val plan: CompiledCinematic,
     clips: List<AudioClip>,
     locale: Locale,
-    catalog: (String, Locale) -> String?,
+    catalog: AudioResolver,
     private val renderer: AudioRenderer,
     private val duck: Double = 0.35,
 ) : AutoCloseable {
     private val roles = plan.stage.actors.associateBy { it.id }
     private val entries = clips.mapNotNull { clip ->
         require(clip.actor == null || clip.actor in roles)
-        catalog(clip.asset, locale)?.takeIf { it.isNotBlank() }?.let { clip to it }
+        catalog.resolve(clip.asset, locale)?.takeIf { it.isNotBlank() }?.let { clip to it }
     }
 
     private data class Playing(val cycle: Double, val voice: AudioVoice, val initial: AudioFrame)
@@ -139,14 +141,14 @@ class AudioTrack(
     }
 
     /** Follow editor loops and silent scrubbing. */
-    fun preview(clock: PreviewClock) {
+    public fun preview(clock: PreviewClock) {
         val wrapped = wraps != clock.wraps
         wraps = clock.wraps
         frame(clock.seconds, clock.paused, wrapped)
     }
 
     /** Sample absolute scene time. Set [seek] on a forward discontinuity or a loop wrap. */
-    fun frame(seconds: Double, paused: Boolean = false, seek: Boolean = false) {
+    public fun frame(seconds: Double, paused: Boolean = false, seek: Boolean = false) {
         check(!closed)
         require(seconds.isFinite() && seconds >= 0)
         try {
@@ -226,17 +228,17 @@ class AudioTrack(
  * event. Only return keys from [available], including confirmed pack events. Use canonical language
  * tags as variant keys.
  */
-class AudioCatalog(
+public class AudioCatalog(
     defaults: Map<String, String>,
     variants: Map<String, Map<String, String>>,
     available: Set<String>,
-) : (String, Locale) -> String? {
+) : AudioResolver {
     private val base = defaults.toMap()
     private val localized = variants.mapValues { it.value.toMap() }
     private val keys = available.toSet()
 
     /** Return the first playable event or null to leave this interval silent. */
-    override fun invoke(id: String, locale: Locale): String? {
+    override fun resolve(id: String, locale: Locale): String? {
         val choices = localized[id]
         return listOfNotNull(
                 choices?.get(locale.toLanguageTag()),
@@ -245,4 +247,10 @@ class AudioCatalog(
             )
             .firstOrNull { it in keys }
     }
+}
+
+/** Resolves viewer-local sound keys during track construction without starting a voice. */
+public fun interface AudioResolver {
+    /** Return a playable event key or null for a silent interval. */
+    public fun resolve(id: String, locale: Locale): String?
 }
