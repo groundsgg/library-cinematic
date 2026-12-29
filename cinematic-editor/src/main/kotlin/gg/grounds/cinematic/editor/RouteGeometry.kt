@@ -1,6 +1,7 @@
 package gg.grounds.cinematic.editor
 
 import gg.grounds.cinematic.core.Vec3 as Vec
+import gg.grounds.cinematic.scene.CameraDraft
 import kotlin.math.*
 
 /** Suggested block materials for the path, focus and endpoints. */

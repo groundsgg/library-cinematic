@@ -3,7 +3,11 @@ import gg.grounds.cinematic.editor.StudioConflict
 import gg.grounds.cinematic.editor.StudioFiles
 import gg.grounds.cinematic.editor.StudioSession
 import gg.grounds.cinematic.editor.StudioSnapshot
-import gg.grounds.cinematic.minestom.*
+import gg.grounds.cinematic.minestom.editor.CameraEditor
+import gg.grounds.cinematic.minestom.editor.RouteOverlay
+import gg.grounds.cinematic.minestom.playback.DisplayCamera
+import gg.grounds.cinematic.scene.CameraDraft
+import gg.grounds.cinematic.scene.CameraNode
 import java.nio.file.Path
 import java.util.concurrent.*
 import java.util.concurrent.atomic.AtomicBoolean

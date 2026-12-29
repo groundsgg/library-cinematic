@@ -1,5 +1,7 @@
 # Portable scenes, version 1
 
+See the [package guide](../../PACKAGES.md) for Java and Kotlin imports.
+
 [market.json](market.json) contains the camera and stage for one market square sequence. Load it directly from UTF-8 text with the editor module. No server, working directory or secondary asset lookup is required to sample the plan.
 
 ```kotlin

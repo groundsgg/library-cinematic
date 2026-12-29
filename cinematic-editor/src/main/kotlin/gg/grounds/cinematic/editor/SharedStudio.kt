@@ -1,6 +1,9 @@
 package gg.grounds.cinematic.editor
 
 import com.google.gson.Gson
+import gg.grounds.cinematic.scene.CameraDraft
+import gg.grounds.cinematic.scene.CameraNode
+import gg.grounds.cinematic.validation.assetId
 import java.nio.file.*
 import java.util.UUID
 import java.util.function.LongSupplier

@@ -1,18 +1,21 @@
+import gg.grounds.cinematic.actor.ActorBinding;
+import gg.grounds.cinematic.actor.ClipPose;
+import gg.grounds.cinematic.actor.RootPose;
+import gg.grounds.cinematic.asset.CinematicFiles;
+import gg.grounds.cinematic.asset.SceneStore;
 import gg.grounds.cinematic.core.Pose;
-import gg.grounds.cinematic.editor.CinematicFiles;
-import gg.grounds.cinematic.editor.CompiledCinematic;
-import gg.grounds.cinematic.editor.DecisionEnd;
-import gg.grounds.cinematic.editor.DecisionRound;
-import gg.grounds.cinematic.editor.DecisionRule;
-import gg.grounds.cinematic.editor.DialogueLine;
-import gg.grounds.cinematic.editor.DialogueMode;
-import gg.grounds.cinematic.editor.DialogueTrack;
-import gg.grounds.cinematic.editor.LineText;
-import gg.grounds.cinematic.editor.ReplyKind;
-import gg.grounds.cinematic.editor.SceneStore;
-import gg.grounds.cinematic.minestom.CameraView;
-import gg.grounds.cinematic.minestom.Playback;
-import gg.grounds.cinematic.minestom.Result;
+import gg.grounds.cinematic.dialogue.DialogueLine;
+import gg.grounds.cinematic.dialogue.DialogueMode;
+import gg.grounds.cinematic.dialogue.DialogueTrack;
+import gg.grounds.cinematic.dialogue.LineText;
+import gg.grounds.cinematic.dialogue.ReplyKind;
+import gg.grounds.cinematic.minestom.playback.CameraView;
+import gg.grounds.cinematic.minestom.playback.Playback;
+import gg.grounds.cinematic.minestom.playback.Result;
+import gg.grounds.cinematic.scene.CompiledCinematic;
+import gg.grounds.cinematic.story.DecisionEnd;
+import gg.grounds.cinematic.story.DecisionRound;
+import gg.grounds.cinematic.story.DecisionRule;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -121,13 +124,12 @@ public final class Consumer implements CameraView {
         if (id.equals("market")) {
           playback.bindActors(
               actor ->
-                  new gg.grounds.cinematic.editor.ActorBinding() {
+                  new ActorBinding() {
                     public java.util.Map<String, Double> getClips() {
                       return java.util.Map.of("wave", 2.0);
                     }
 
-                    public gg.grounds.cinematic.core.Vec3 anchor(
-                        String name, gg.grounds.cinematic.editor.RootPose pose) {
+                    public gg.grounds.cinematic.core.Vec3 anchor(String name, RootPose pose) {
                       return null;
                     }
 
@@ -135,10 +137,7 @@ public final class Consumer implements CameraView {
                       return false;
                     }
 
-                    public void render(
-                        gg.grounds.cinematic.editor.RootPose root,
-                        gg.grounds.cinematic.editor.ClipPose clip,
-                        Pose head) {}
+                    public void render(RootPose root, ClipPose clip, Pose head) {}
 
                     public void close() {}
                   });

@@ -1,5 +1,26 @@
+import gg.grounds.cinematic.actor.Actor
+import gg.grounds.cinematic.actor.Stage
+import gg.grounds.cinematic.actor.Waypoint
+import gg.grounds.cinematic.audio.AudioBus
+import gg.grounds.cinematic.audio.AudioClip
+import gg.grounds.cinematic.audio.AudioTrack
 import gg.grounds.cinematic.core.Vec3
-import gg.grounds.cinematic.editor.*
+import gg.grounds.cinematic.dialogue.DialogueLine
+import gg.grounds.cinematic.dialogue.DialogueMode
+import gg.grounds.cinematic.dialogue.DialoguePanel
+import gg.grounds.cinematic.dialogue.DialoguePort
+import gg.grounds.cinematic.dialogue.DialoguePrompt
+import gg.grounds.cinematic.dialogue.DialogueResult
+import gg.grounds.cinematic.dialogue.DialogueTrack
+import gg.grounds.cinematic.dialogue.LineText
+import gg.grounds.cinematic.minestom.media.VanillaAudio
+import gg.grounds.cinematic.scene.CameraDraft
+import gg.grounds.cinematic.scene.CameraNode
+import gg.grounds.cinematic.scene.CompiledCinematic
+import gg.grounds.cinematic.story.JoinMode
+import gg.grounds.cinematic.story.StoryGraph
+import gg.grounds.cinematic.story.StoryLink
+import gg.grounds.cinematic.story.StoryScene
 import java.util.Locale
 import java.util.UUID
 import net.kyori.adventure.text.Component
@@ -191,5 +212,5 @@ internal fun marketSounds(player: Player, plan: CompiledCinematic): AudioTrack =
                 else -> null
             }
         },
-        gg.grounds.cinematic.minestom.VanillaAudio(player, Vec.ZERO),
+        VanillaAudio(player, Vec.ZERO),
     )
