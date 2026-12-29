@@ -24,11 +24,17 @@ public enum class JoinMode {
  * @property mode Camera join.
  * @property duration Total join time in seconds.
  */
-public class StoryLink(
+public class StoryLink
+@JvmOverloads
+constructor(
     public val target: String,
     public val mode: JoinMode = JoinMode.CUT,
     public val duration: Double = if (mode == JoinMode.CUT) 0.0 else 1.0,
     keepActors: Set<String> = emptySet(),
+    /** Keep the outgoing clock and weather until overridden. */
+    public val keepEnvironment: Boolean = false,
+    /** Transfer compatible active voices at the next chapter opening. */
+    public val keepAudio: Boolean = false,
 ) {
     /** Role IDs whose renderer and world leases survive this join. */
     public val keepActors: Set<String> = Collections.unmodifiableSet(keepActors.toSet())

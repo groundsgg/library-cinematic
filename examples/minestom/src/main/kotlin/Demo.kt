@@ -2,10 +2,12 @@ import gg.grounds.cinematic.actor.ActorSource
 import gg.grounds.cinematic.asset.CinematicFiles
 import gg.grounds.cinematic.asset.SceneStore
 import gg.grounds.cinematic.core.*
+import gg.grounds.cinematic.dialogue.ReplyKind
 import gg.grounds.cinematic.minestom.editor.CameraEditor
 import gg.grounds.cinematic.minestom.playback.DisplayCamera
 import gg.grounds.cinematic.minestom.playback.Playback
 import gg.grounds.cinematic.minestom.playback.Presentation
+import gg.grounds.cinematic.story.DecisionEnd
 import gg.grounds.cinematic.story.DecisionRule
 import java.io.IOException
 import java.nio.file.Path
@@ -240,7 +242,9 @@ fun main(args: Array<String>) {
                                 document.graph.scenes.getValue(chapter).plan,
                                 document.chapters.getValue(chapter).dialogue,
                             ) { reply ->
-                                reply.answer?.let(playback::choose)
+                                if (reply.kind == ReplyKind.TIMEOUT)
+                                    playback.decide(DecisionEnd.TIMEOUT)
+                                else reply.answer?.let(playback::choose)
                             }
                         playback.bindStory(document.graph, ::track)
                         playback.bindAudio {

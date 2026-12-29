@@ -8,6 +8,7 @@ import gg.grounds.cinematic.scene.Cue
 import gg.grounds.cinematic.scene.Environment
 import gg.grounds.cinematic.scene.SceneCue
 import gg.grounds.cinematic.scene.Sky
+import gg.grounds.cinematic.story.*
 import kotlin.test.*
 import net.minestom.server.coordinate.Vec
 
@@ -203,5 +204,30 @@ class SceneTest {
         assertNotEquals(last.lookAt, extended.sample(1.25).lookAt)
         assertEquals(last, extended.sample(1.5))
         assertEquals(last, extended.sample(3.0))
+    }
+
+    @Test
+    fun environmentPolicyAppliesEvenWhenNextChapterHasNoCues() {
+        for (keep in listOf(true, false)) {
+            val states = mutableListOf<Environment>()
+            val camera =
+                object : SceneView, CameraView by PlaybackTest.View() {
+                    override fun environment(state: Environment) {
+                        states += state
+                    }
+                }
+            val next = CameraDraft(draft.nodes.map { CameraNode(it.point) }).compile()
+            val scene =
+                StoryScene(plan, branches = mapOf("go" to StoryLink("two", keepEnvironment = keep)))
+            val run =
+                Playback(plan, Vec.ZERO, camera)
+                    .bindStory(StoryGraph("one", mapOf("one" to scene, "two" to StoryScene(next))))
+            run.start(0)
+            run.choose("go")
+            run.tick(1)
+            assertEquals(if (keep) 23000.0 else null, states.last().timeOfDay)
+            assertEquals(if (keep) 0f else null, states.last().rain)
+            run.close()
+        }
     }
 }

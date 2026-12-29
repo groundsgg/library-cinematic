@@ -75,4 +75,37 @@ class AudioPlaybackTest : CameraView, AudioRenderer {
         assertEquals(3, starts)
         assertEquals(3, stops)
     }
+
+    @Test
+    fun automaticCarryTransfersOneVoiceUntilTerminalCallback() {
+        val a = Vec3(0.0, 0.0, 0.0)
+        val b = Vec3(10.0, 0.0, 0.0)
+        val plan = CameraDraft(listOf(CameraNode(Point(a, b)), CameraNode(Point(b, a)))).compile()
+        val scene = StoryScene(plan, automatic = StoryLink("two", keepAudio = true))
+        val p =
+            Playback(plan, Vec.ZERO, this)
+                .bindStory(StoryGraph("one", mapOf("one" to scene, "two" to StoryScene(plan))))
+                .bindAudio {
+                    AudioTrack(
+                        it,
+                        listOf(AudioClip("wind", AudioBus.AMBIENCE, 0.0, plan.duration)),
+                        Locale.ROOT,
+                        { id, _ -> id },
+                        this,
+                    )
+                }
+        var snapshot: Pair<Int, Boolean>? = null
+        p.completion.whenComplete { _, _ -> snapshot = stops to closed }
+        p.start(0)
+        val end = (plan.duration * 1e9).toLong() + 1
+        p.tick(end)
+        p.tick(end + 1)
+        assertEquals("two", p.currentScene)
+        assertEquals(1, starts)
+        assertEquals(0, stops)
+        p.tick(2 * end + 1)
+        assertEquals(1 to true, snapshot)
+        p.close()
+        assertEquals(1, stops)
+    }
 }

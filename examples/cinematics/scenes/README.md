@@ -70,3 +70,9 @@ Call `document.checkVisuals(registry)` before taking control of a viewer. Each l
 The market template declares a pivot and three required slots. The host supplies a model reference for `host`, localized text for `question` and an authored position for `door`. Call `document.instantiate(destination, yaw, bindings)` with a `TemplateBindings` builder or a map. Positive yaw rotates around the pivot in Minecraft degrees. Use a zero playback anchor with the resulting world coordinates.
 
 A role keeps its authored ownership policy across all chapters. Shared WORLD roles require explicit permission from the host predicate for each role ID and resolved reference. Keep host lookups and live actor leases outside the document.
+
+## Chapter transitions
+
+Forward resolved votes to `playback.decide(reason, answer)` on the viewer thread. Only SELECTED accepts an answer. TIMEOUT, DISCONNECTED and NO_MAJORITY follow the corresponding explicit fallback when present. Cancellation and skip never supply a vote.
+
+Links release actors except those named in `keepActors`. Set `keepEnvironment` to inherit the last sampled clock and weather until the destination supplies its own values. Set `keepAudio` to transfer active voices to matching opening clips with the same asset, resolved event, bus, source and period. Otherwise both channels reset. TRAVEL interpolates from the displayed camera pose while the new chapter clock waits.

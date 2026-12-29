@@ -71,6 +71,8 @@ internal object DocumentJson {
             addProperty("target", value.target)
             addProperty("mode", value.mode.name)
             addProperty("duration", value.duration)
+            addProperty("keepEnvironment", value.keepEnvironment)
+            addProperty("keepAudio", value.keepAudio)
             add("keepActors", JsonArray().apply { value.keepActors.sorted().forEach { add(it) } })
         }
 
@@ -179,7 +181,10 @@ internal object DocumentJson {
     private fun JsonElement.readLink(path: String): StoryLink =
         sceneField(path) {
             val link = asJsonObject
-            link.fields(setOf("target", "mode", "duration", "keepActors"), path)
+            link.fields(
+                setOf("target", "mode", "duration", "keepActors", "keepEnvironment", "keepAudio"),
+                path,
+            )
             val target = link["target"].string()
             if (!assetId.matches(target)) failScene(SceneError.INVALID_ID, "$path.target")
             val mode = link["mode"]?.let { JoinMode.valueOf(it.string()) } ?: JoinMode.CUT
@@ -191,7 +196,19 @@ internal object DocumentJson {
                 else if (mode == JoinMode.CUT) 0.0 else 1.0
             if (if (mode == JoinMode.CUT) duration != 0.0 else duration <= 0)
                 failScene(SceneError.INVALID_TIME, "$path.duration")
-            StoryLink(target, mode, duration, roles.toSet())
+            fun flag(key: String) =
+                link[key]?.let {
+                    require(it.asJsonPrimitive.isBoolean)
+                    it.asBoolean
+                } ?: false
+            StoryLink(
+                target,
+                mode,
+                duration,
+                roles.toSet(),
+                flag("keepEnvironment"),
+                flag("keepAudio"),
+            )
         }
 
     private fun JsonObject.readChapter(): StoryChapter {
