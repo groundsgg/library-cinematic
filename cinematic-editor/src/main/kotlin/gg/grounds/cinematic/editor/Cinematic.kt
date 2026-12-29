@@ -137,7 +137,24 @@ internal constructor(
     private val paths: List<CameraPath>,
     /** Validated actor tracks. */
     val stage: Stage,
+    private val placement: ScenePlacement? = null,
 ) {
+    private val authored = shots.toList()
+
+    internal fun placed(next: Stage, transform: ScenePlacement): CompiledCinematic {
+        val combined = placement?.then(transform) ?: transform
+        for (path in paths.distinct()) for (node in path.points) {
+            val p = node.point
+            // Validate destination coordinates while retaining the original arc-length tables.
+            val eye = combined.point(p.position)
+            val aim = combined.point(p.lookAt)
+            require(coordinate(eye) && coordinate(aim) && distance(eye, aim) > 1e-9) {
+                "Invalid camera placement"
+            }
+        }
+        return CompiledCinematic(authored, paths, next, combined)
+    }
+
     private val pans = shots.map { it.pan }
     private val starts = DoubleArray(paths.size)
     /** Camera time in seconds including the last shake, excluding caption and overlay tails. */
@@ -188,7 +205,9 @@ internal constructor(
         val index = if (found >= 0) found else (found.inv() - 1).coerceAtLeast(0)
         val pan = pans[index]
         val time = seconds.coerceIn(0.0, duration)
-        val recorded = paths[index].flight.sample(seconds - starts[index], pan)
+        val raw = paths[index].flight.sample(seconds - starts[index], pan)
+        // Transform the recorded pan and path together before resolving destination-space anchors.
+        val recorded = placement?.pose(raw) ?: raw
         val tracked = stage.look("camera", time, recorded, lookup)
         val target = aim?.target(time, tracked.position)
         val pose =

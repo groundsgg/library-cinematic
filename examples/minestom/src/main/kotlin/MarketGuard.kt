@@ -11,7 +11,8 @@ import net.minestom.server.network.packet.server.play.*
 import net.minestom.server.network.packet.server.play.data.PositionPath
 
 /** Packet-only example actor. No entity is registered with the shared instance. */
-class MarketGuard(private val viewer: Player) : ActorBinding {
+class MarketGuard(private val viewer: Player, private val item: Material = Material.GOLDEN_AXE) :
+    ActorBinding {
     private val id = Entity.generateId()
     private var visible = false
     override val clips =
@@ -49,7 +50,7 @@ class MarketGuard(private val viewer: Player) : ActorBinding {
                         EquipmentSlot.CHESTPLATE to ItemStack.of(Material.IRON_CHESTPLATE),
                         EquipmentSlot.LEGGINGS to ItemStack.of(Material.CHAINMAIL_LEGGINGS),
                         EquipmentSlot.BOOTS to ItemStack.of(Material.IRON_BOOTS),
-                        EquipmentSlot.MAIN_HAND to ItemStack.of(Material.GOLDEN_AXE),
+                        EquipmentSlot.MAIN_HAND to ItemStack.of(item),
                     ),
                 )
             )
