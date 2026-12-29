@@ -15,6 +15,7 @@ import gg.grounds.cinematic.editor.ReplyKind
 import gg.grounds.cinematic.editor.StoryGraph
 import gg.grounds.cinematic.editor.StoryLink
 import gg.grounds.cinematic.editor.Timeline
+import gg.grounds.cinematic.editor.VisualSession
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
@@ -172,6 +173,8 @@ private constructor(
     }
 
     private fun queue(link: StoryLink) {
+        visuals?.close()
+        visuals = null
         audio?.close()
         audio = null
         if (++joins > checkNotNull(graph).maxTransitions) finish(Result.FAILED)
@@ -216,6 +219,16 @@ private constructor(
         check(dialogue == null || dialogue?.plan === plan)
         bridge = null
         openScene(now, pos)
+    }
+
+    private var visualFactory: ((CompiledCinematic) -> VisualSession?)? = null
+    private var visuals: VisualSession? = null
+
+    /** Acquire viewer-specific presets after camera attachment and release before each join. */
+    public fun bindVisuals(factory: (CompiledCinematic) -> VisualSession?): Playback {
+        check(fresh && source is CompiledCinematic && visualFactory == null)
+        visualFactory = factory
+        return this
     }
 
     private var audioFactory: ((CompiledCinematic) -> AudioTrack?)? = null
@@ -449,15 +462,21 @@ private constructor(
         displayed = pos
         dialogue?.frame(0.0, now, actors)
         if (result != null) return
-        actors?.render(
-            0.0,
-            Vec3(pos.x() - anchor.x(), pos.y() - anchor.y(), pos.z() - anchor.z()),
-            dialogue?.speaker,
-        )
         origin = now
         previous = now
         environment()
         cues?.advance(0.0, paused || speed != 1.0)
+        visuals = visualFactory?.invoke(checkNotNull(plan))
+        if (visuals != null) {
+            displayed = position(0.0)
+            if (displayed != pos) view.cut(displayed)
+        } else {
+            actors?.render(
+                0.0,
+                Vec3(pos.x() - anchor.x(), pos.y() - anchor.y(), pos.z() - anchor.z()),
+                dialogue?.speaker,
+            )
+        }
         audio = audioFactory?.invoke(checkNotNull(plan))
         check(audio == null || audio?.plan === plan)
         audio?.frame(0.0, paused)
@@ -483,7 +502,8 @@ private constructor(
             check(active.stage.actors.isEmpty() || actors != null) {
                 "Bind an actor provider before playing a cast"
             }
-        val pose = active?.sample(time, aim, actors) ?: sample(time, aim)
+        val raw = active?.sample(time, aim, actors) ?: sample(time, aim)
+        val pose = visuals?.render(time, raw) ?: raw
         if (shown) actors?.render(time.coerceIn(0.0, duration), pose.position, dialogue?.speaker)
         val p = pose.position
         val target = pose.lookAt
@@ -507,7 +527,7 @@ private constructor(
                     }
                 )
             } finally {
-                audio.use { actors.use { view.close() } }
+                visuals.use { audio.use { actors.use { view.close() } } }
             }
         } catch (failure: Exception) {
             result = Result.FAILED
