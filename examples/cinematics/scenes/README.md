@@ -58,3 +58,9 @@ Pass optional `SceneCheck` implementations to the validator in execution order. 
 - A scene supports up to 128 paths, 128 shots and 32 actors. Each path has 2–128 points. Each actor has 1–128 waypoints. The limit for each list of cues, gaze keys, focus keys, pan keys or animation clips is 128.
 - Use `SceneStore(directory, validator)` for a dedicated scene directory. Call `load("market")` or `save("market", text)`. The store rejects symbolic links and special files. Keep the directory and its parents under host control during access.
 - Saving validates the text before writing a temporary file in the same directory. The old file remains in place if validation or atomic replacement fails. Filesystems without atomic replacement return `IO_ERROR`.
+
+## Media
+
+Each chapter owns its `audio` intervals and `visuals` layers. Audio assets are catalog keys. Use either an actor ID or a fixed position for spatial sound. Times, offsets, periods and fades use seconds. Volume and visual intensity range from zero to one.
+
+Call `document.checkVisuals(registry)` before taking control of a viewer. Each layer selects the first available provider in order. The market requests a pack vignette with a particle fallback. A missing required layer fails preflight. Pass `external = true` to preflight, preset opening and cue playback to suppress screen layers and fades for an external camera.

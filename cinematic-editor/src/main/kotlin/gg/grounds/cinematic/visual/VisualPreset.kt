@@ -38,13 +38,19 @@ public data class VisualEffect(val channel: VisualChannel, val id: String) {
  *
  * @property effect Preferred provider.
  */
-public class VisualLayer(
+public class VisualLayer
+@JvmOverloads
+constructor(
     public val effect: VisualEffect,
     keys: List<EffectKey>,
     fallbacks: List<VisualEffect> = emptyList(),
+    /** Fail preflight if no renderer is available for this layer. */
+    public val required: Boolean = false,
 ) {
-    @get:JvmSynthetic internal val choices = listOf(effect) + fallbacks
-    private val samples = keys.toList()
+    /** Preferred provider followed by alternatives, in priority order. */
+    public val choices: List<VisualEffect> = java.util.List.copyOf(listOf(effect) + fallbacks)
+    /** Ordered intensity keys, in scene seconds. */
+    public val samples: List<EffectKey> = java.util.List.copyOf(keys)
 
     init {
         require(choices.distinct().size == choices.size)
@@ -93,7 +99,8 @@ public class VisualRegistry(private val packed: Boolean) {
 
 /** Reusable ordered composition. Camera transforms see the preceding layers' output. */
 public class VisualPreset(vararg layers: VisualLayer) {
-    private val layers = layers.toList()
+    /** Ordered layers owned by this preset. */
+    public val layers: List<VisualLayer> = java.util.List.copyOf(layers.toList())
 
     init {
         require(this.layers.distinctBy { it.effect }.size == this.layers.size)
@@ -103,14 +110,39 @@ public class VisualPreset(vararg layers: VisualLayer) {
     public operator fun plus(other: VisualPreset): VisualPreset =
         VisualPreset(*(layers + other.layers).toTypedArray())
 
-    /** Resolve before acquiring any state. A provider may only own one active layer per session. */
-    public fun open(registry: VisualRegistry): VisualSession {
-        val resolved = layers.map { layer ->
-            layer to layer.choices.firstOrNull(registry::supports)
+    /** First missing required or conflicting layer, without acquiring any renderer. */
+    @JvmOverloads
+    public fun unsupported(registry: VisualRegistry, external: Boolean = false): Int? {
+        val active = mutableSetOf<VisualEffect>()
+        layers.forEachIndexed { index, layer ->
+            if (!external || !layer.effect.overlay) {
+                val selected = layer.resolve(registry, external)
+                if (if (selected == null) layer.required else !active.add(selected)) return index
+            }
         }
-        val active = resolved.mapNotNull { it.second }
-        require(active.distinct().size == active.size) { "Conflicting visual providers" }
-        return VisualSession(resolved, registry)
+        return null
+    }
+
+    private val VisualEffect.overlay: Boolean
+        get() = channel == VisualChannel.SCREEN || channel == VisualChannel.PACK
+
+    private fun VisualLayer.resolve(registry: VisualRegistry, external: Boolean) =
+        choices.firstOrNull {
+            (!external || !it.overlay) && registry.supports(it)
+        }
+
+    /** Resolve before acquisition. External previews suppress screen and pack layers entirely. */
+    @JvmOverloads
+    public fun open(registry: VisualRegistry, external: Boolean = false): VisualSession {
+        require(unsupported(registry, external) == null) {
+            "Missing or conflicting visual provider"
+        }
+        return VisualSession(
+            layers
+                .filterNot { external && it.effect.overlay }
+                .map { it to it.resolve(registry, external) },
+            registry,
+        )
     }
 }
 

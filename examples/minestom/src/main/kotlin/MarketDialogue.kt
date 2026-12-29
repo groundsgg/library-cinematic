@@ -1,4 +1,3 @@
-import gg.grounds.cinematic.audio.AudioBus
 import gg.grounds.cinematic.audio.AudioClip
 import gg.grounds.cinematic.audio.AudioTrack
 import gg.grounds.cinematic.core.Vec3
@@ -128,21 +127,14 @@ class MarketDialogue(private val player: Player) : DialoguePort {
     }
 }
 
-internal fun marketSounds(player: Player, plan: CompiledCinematic): AudioTrack =
+internal fun marketSounds(
+    player: Player,
+    plan: CompiledCinematic,
+    clips: List<AudioClip>,
+): AudioTrack =
     AudioTrack(
         plan,
-        listOf(
-            AudioClip("gate", AudioBus.EFFECT, 2.4, 3.3, position = Vec3(36.5, 65.0, 30.0)),
-            AudioClip(
-                "step",
-                AudioBus.EFFECT,
-                3.0,
-                7.0,
-                actor = "guard",
-                period = 0.45,
-                volume = 0.7,
-            ),
-        ),
+        clips,
         player.locale ?: Locale.ENGLISH,
         { id, _ ->
             when (id) {

@@ -1,7 +1,9 @@
 package gg.grounds.cinematic.story
 
+import gg.grounds.cinematic.audio.AudioClip
 import gg.grounds.cinematic.dialogue.DialogueLine
 import gg.grounds.cinematic.scene.Cinematic
+import gg.grounds.cinematic.visual.VisualPreset
 import java.util.Collections
 
 /**
@@ -21,7 +23,12 @@ constructor(
     branches: Map<String, StoryLink> = emptyMap(),
     public val rule: DecisionRule = DecisionRule.INDIVIDUAL,
     fallbacks: Map<DecisionEnd, StoryLink> = emptyMap(),
+    audio: List<AudioClip> = emptyList(),
+    /** Viewer-independent visual layers. */
+    public val visuals: VisualPreset = VisualPreset(),
 ) {
+    /** Spatial or listener-relative intervals on this chapter clock. */
+    public val audio: List<AudioClip> = java.util.List.copyOf(audio)
     /** Ordered viewer-independent line definitions. */
     public val dialogue: List<DialogueLine> = java.util.List.copyOf(dialogue)
     /** One outgoing edge per answer ID. */
