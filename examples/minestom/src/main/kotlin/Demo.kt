@@ -189,7 +189,10 @@ fun main(args: Array<String>) {
                 .also { playback ->
                     if (story) {
                         val adapter = MarketDialogue(p)
-                        playback.bindDialogue(adapter.track(plan) {})
+                        playback.bindStory(marketStory(plan))
+                        playback.bindDialogue(
+                            adapter.track(plan) { reply -> reply.answer?.let(playback::choose) }
+                        )
                         conversations[p] = adapter
                         playback.completion.whenComplete { _, _ ->
                             conversations.remove(p, adapter)

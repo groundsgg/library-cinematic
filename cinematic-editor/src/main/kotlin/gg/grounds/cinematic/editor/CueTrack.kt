@@ -22,6 +22,27 @@ class CueTrack(
     private val packed: Boolean = false,
     private val filter: String? = null,
 ) {
+    /** Whether the output supports fades between sequences. */
+    val supportsFade: Boolean
+        get() = packed
+
+    /** Replace the fade pass during a join. Zero restores the scene passes. */
+    fun bridgeFade(level: Int) {
+        require(level in 0..20)
+        if (packed)
+            output.effects(
+                if (level == 0) lastEffects
+                else lastEffects.filterNot { it.startsWith("fade_") } + "fade_$level"
+            )
+    }
+
+    /** Release scene-specific output while retaining the same viewer and pack capabilities. */
+    fun next(target: CompiledCinematic): CueTrack {
+        if (latestCaption.isNotEmpty()) output.caption("")
+        if (lastEffects.isNotEmpty()) output.effects(emptyList())
+        return CueTrack(target, output, packed, filter)
+    }
+
     private var timeline = plan.timeline()
     private var grade = filter
     private var vignette: Int? = null
