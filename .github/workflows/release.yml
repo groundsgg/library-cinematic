@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        consumer: [java, kotlin, consumer]
+        consumer: [java, kotlin, consumer, paper]
     runs-on: ubuntu-latest
     permissions:
       contents: read

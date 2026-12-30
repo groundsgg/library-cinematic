@@ -11,7 +11,7 @@ Build with JDK 25 and run the [Minestom demo](examples/minestom). The default bu
 ./gradlew :examples:minestom:run
 ```
 
-Connect a Java Edition 26.4.1 client to `127.0.0.1:25589` and try `/sequence reprise`. Press Shift to stop.
+Connect a Java Edition 26.4.1 client to `127.0.0.1:25589` and try [`/story`](examples/minestom/README.md) for a branching conversation or `/sequence reprise` for a flight. Press Shift to stop.
 
 For a standalone application, follow the [local Maven and Java/Kotlin examples](examples/PACKAGES.md#verify-packaged-modules). Downloading published binaries from GitHub Packages requires authentication.
 

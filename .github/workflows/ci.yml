@@ -24,5 +24,7 @@ jobs:
         run: ./gradlew -p examples/java run
       - name: Portable Kotlin consumer
         run: ./gradlew -p examples/kotlin run
+      - name: Paper and NPC consumer
+        run: ./gradlew -p examples/paper run
       - name: Minestom consumer
         run: ./gradlew -p examples/consumer run
