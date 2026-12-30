@@ -262,7 +262,8 @@ public class DialogueTrack(
 }
 
 @JvmSynthetic
-internal fun validateDialogue(duration: Double, lines: List<DialogueLine>, actors: Set<String>) {
+/** Validate all line timings and speaker references before playback. */
+public fun validateDialogue(duration: Double, lines: List<DialogueLine>, actors: Set<String>) {
     if (lines.size > 1024) failScene(SceneError.MALFORMED, "$.dialogue")
     for ((i, line) in lines.withIndex()) {
         if (line.speaker != null && line.speaker !in actors)

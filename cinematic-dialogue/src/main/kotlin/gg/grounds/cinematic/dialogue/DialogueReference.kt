@@ -29,4 +29,5 @@ constructor(
     }
 }
 
-@get:JvmSynthetic internal val dialogueId = Regex("[a-z0-9][a-z0-9_.:-]{0,127}")
+/** Permitted catalogue keys, including optional namespaces. */
+@get:JvmSynthetic public val dialogueId: Regex = Regex("[a-z0-9][a-z0-9_.:-]{0,127}")

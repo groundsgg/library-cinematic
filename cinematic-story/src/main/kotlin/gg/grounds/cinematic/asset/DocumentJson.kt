@@ -42,7 +42,7 @@ internal object DocumentJson {
                         },
                     )
                 }
-                add("paths", AssetJson.writePaths(document.paths))
+                add("paths", SceneCodec.writePaths(document.paths))
                 chapter(document.chapters.getValue(document.id)).entrySet().forEach { (key, value)
                     ->
                     add(key, value)
@@ -77,7 +77,7 @@ internal object DocumentJson {
         }
 
     private fun chapter(part: StoryChapter) =
-        AssetJson.writeSequence(part.sequence).apply {
+        SceneCodec.writeSequence(part.sequence).apply {
             MediaJson.write(this, part)
             if (part.dialogue.isNotEmpty())
                 add(
@@ -261,7 +261,7 @@ internal object DocumentJson {
         }
 
     private fun JsonObject.readChapter(): StoryChapter {
-        val sequence = AssetJson.readChapter(this)
+        val sequence = SceneCodec.readChapter(this)
         val audio = MediaJson.audio(this)
         val visuals = MediaJson.visuals(this)
         val lines =
@@ -325,7 +325,7 @@ internal object DocumentJson {
             )
             val id = sceneField("$.id") { root["id"].string() }
             if (!assetId.matches(id)) failScene(SceneError.INVALID_ID, "$.id")
-            val paths = AssetJson.readPaths(root)
+            val paths = SceneCodec.readPaths(root)
             val entry = root.readChapter()
             val limit =
                 sceneField("$.maxTransitions") {

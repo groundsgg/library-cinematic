@@ -36,16 +36,24 @@ public enum class SceneError {
  */
 public data class SceneProblem(val code: SceneError, val path: String)
 
-internal class SceneFault(val problem: SceneProblem, message: String) :
+/**
+ * Carries a structured diagnostic across scene decoders.
+ *
+ * @property problem Machine-readable error and path of the first invalid field.
+ */
+public class SceneFault internal constructor(public val problem: SceneProblem, message: String) :
     IllegalArgumentException(message)
 
 @JvmSynthetic
-internal fun failScene(
+/** Stop validation at the first failing field. */
+public fun failScene(
     code: SceneError,
     path: String,
     message: String = "$code at $path",
 ): Nothing = throw SceneFault(SceneProblem(code, path), message)
 
-@get:JvmSynthetic internal val assetId = Regex("[a-z0-9_-]{1,48}")
+/** Token grammar for local identifiers in portable documents. */
+@get:JvmSynthetic public val assetId: Regex = Regex("[a-z0-9_-]{1,48}")
 
-internal const val SCENE_BYTE_LIMIT = 256 * 1024
+/** Maximum encoded document size in bytes. */
+public const val SCENE_BYTE_LIMIT: Int = 256 * 1024

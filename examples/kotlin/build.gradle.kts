@@ -16,6 +16,6 @@ val cinematicVersion =
             }
         )
 
-dependencies { implementation("gg.grounds:cinematic-editor:${cinematicVersion.get()}") }
+dependencies { implementation("gg.grounds:cinematic-story:${cinematicVersion.get()}") }
 
 application { mainClass.set("MarketKt") }

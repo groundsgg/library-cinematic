@@ -5,7 +5,6 @@ import gg.grounds.cinematic.actor.ActorSource
 import gg.grounds.cinematic.actor.FocusKey
 import gg.grounds.cinematic.actor.Stage
 import gg.grounds.cinematic.actor.Waypoint
-import gg.grounds.cinematic.actor.distance
 import gg.grounds.cinematic.audio.AudioBus
 import gg.grounds.cinematic.audio.AudioClip
 import gg.grounds.cinematic.core.*
@@ -78,7 +77,14 @@ class SceneTemplateTest {
         mapOf("text" to LineText("bread", "Bread"), "gain" to .5, "location" to end)
 
     private fun near(expected: Vec3, actual: Vec3) =
-        assertEquals(0.0, distance(expected, actual), 1e-8)
+        assertEquals(
+            0.0,
+            Math.hypot(
+                Math.hypot(expected.x - actual.x, expected.y - actual.y),
+                expected.z - actual.z,
+            ),
+            1e-8,
+        )
 
     @Test
     fun independentBindingsAndRigidPlacement() {

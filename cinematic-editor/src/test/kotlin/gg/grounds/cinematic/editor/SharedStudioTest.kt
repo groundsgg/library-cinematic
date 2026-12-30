@@ -131,6 +131,9 @@ class SharedStudioTest {
         val cp =
             listOf(
                     RemoteStudio::class.java,
+                    SharedStudio::class.java,
+                    gg.grounds.cinematic.asset.DraftFiles::class.java,
+                    gg.grounds.cinematic.dialogue.DialogueLine::class.java,
                     CameraDraft::class.java,
                     Vec3::class.java,
                     Gson::class.java,
