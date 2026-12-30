@@ -36,7 +36,7 @@ internal fun SceneDocument.validateTemplate(definition: TemplateDefinition) {
                 )
             SlotKind.TEXT ->
                 require(
-                    chapters.values.any { part -> part.dialogue.any { it.text.id == slot.target } }
+                    chapters.values.any { part -> part.dialogue.any { it.text?.id == slot.target } }
                 )
             SlotKind.POSITION ->
                 require(
@@ -88,7 +88,7 @@ internal fun SceneDocument.place(
                 cast.keys,
                 dialogue = {
                     part.dialogue.map { line ->
-                        val text = lines[line.text.id] ?: return@map line
+                        val text = lines[line.text?.id ?: return@map line] ?: return@map line
                         DialogueLine(
                             line.seconds,
                             text,

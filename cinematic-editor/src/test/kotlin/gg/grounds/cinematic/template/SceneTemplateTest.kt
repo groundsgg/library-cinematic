@@ -90,8 +90,8 @@ class SceneTemplateTest {
                 mapOf("host" to SceneActor(ActorSource.MODEL, "smith")),
                 values + mapOf("text" to LineText("axe", "Axe"), "gain" to .8),
             )
-        assertEquals("bread", first.dialogue.single().text.id)
-        assertEquals("axe", second.dialogue.single().text.id)
+        assertEquals("bread", first.dialogue.single().text?.id)
+        assertEquals("axe", second.dialogue.single().text?.id)
         assertEquals(.5, first.audio.first().volume)
         assertEquals(.8, second.audio.first().volume)
         assertEquals("baker", first.plan.stage.actors.single().reference)
@@ -194,7 +194,7 @@ class SceneTemplateTest {
                     messages += prompt
                     object : DialoguePanel {
                         override fun close() {
-                            released += prompt.text
+                            released += requireNotNull(prompt.text)
                         }
                     }
                 },

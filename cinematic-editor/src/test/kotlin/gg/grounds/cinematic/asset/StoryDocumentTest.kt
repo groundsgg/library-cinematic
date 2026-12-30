@@ -27,7 +27,7 @@ class StoryDocumentTest {
         val lines = scene.chapters.getValue(scene.id).dialogue
         assertEquals("guard", lines.last().speaker)
         assertEquals(30.0, lines.last().duration)
-        assertEquals("where", lines.last().text.id)
+        assertEquals("where", lines.last().text?.id)
         assertEquals(7.0, lines.last().seconds)
         for (locale in listOf(Locale.GERMAN, Locale.ENGLISH)) {
             val replies = mutableListOf<DialogueResult>()

@@ -123,7 +123,7 @@ constructor(
             )
                 failScene(SceneError.INVALID_TIME, "$.dialogue[$i].duration")
         }
-        val answers = lines.lastOrNull()?.choices.orEmpty().map { it.id }.toSet()
+        val answers = lines.lastOrNull()?.outcomes.orEmpty().toSet()
         if (answers != chapter.branches.keys)
             failScene(SceneError.UNKNOWN_REFERENCE, "$.decision.branches")
         if (chapter.branches.isEmpty() && chapter.rule != DecisionRule.INDIVIDUAL)
@@ -137,6 +137,29 @@ constructor(
                 chapter.fallbacks,
             )
         }
+    }
+
+    /**
+     * Resolve referenced conversations against a side-effect-free catalogue snapshot before export
+     * or playback. Return null from [lookup] for unknown or unauthorized IDs, an empty set for
+     * timed text and the complete set of public exit IDs for interactive conversations.
+     */
+    public fun checkDialogues(
+        lookup: java.util.function.Function<String, Set<String>?>
+    ): SceneProblem? {
+        for ((name, part) in chapters) {
+            val prefix = if (name == id) "$" else "$.chapters.$name"
+            for ((index, line) in part.dialogue.withIndex()) {
+                val ref = line.reference ?: continue
+                val path = "$prefix.dialogue[$index]"
+                val exits =
+                    lookup.apply(ref.id)
+                        ?: return SceneProblem(SceneError.UNKNOWN_REFERENCE, "$path.dialogueId")
+                if (exits != ref.outcomes.toSet())
+                    return SceneProblem(SceneError.UNKNOWN_REFERENCE, "$path.outcomes")
+            }
+        }
+        return null
     }
 
     /** Check every reachable or optional chapter before acquiring the camera or effects. */

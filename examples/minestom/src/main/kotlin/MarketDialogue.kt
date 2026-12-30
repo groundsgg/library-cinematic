@@ -58,7 +58,7 @@ class MarketDialogue(private val player: Player) : DialoguePort {
     }
 
     override fun open(prompt: DialoguePrompt): DialoguePanel {
-        val text = Component.text(prompt.text)
+        val text = Component.text(requireNotNull(prompt.text))
         val mode = prompt.line.mode
         // Chat remains readable if a label is occluded or the action bar is hidden.
         var message = if (prompt.choices.isEmpty()) text else text.appendNewline()

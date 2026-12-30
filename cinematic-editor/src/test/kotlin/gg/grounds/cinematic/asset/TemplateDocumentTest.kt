@@ -43,8 +43,8 @@ class TemplateDocumentTest {
         val market = other.chapters.getValue(doc.id)
         assertEquals(destination, market.audio.first().position)
         assertEquals(origin, first.chapters.getValue(doc.id).audio.first().position)
-        assertEquals("baker", market.dialogue.last().text.id)
-        assertEquals("smith", first.chapters.getValue(doc.id).dialogue.last().text.id)
+        assertEquals("baker", market.dialogue.last().text?.id)
+        assertEquals("smith", first.chapters.getValue(doc.id).dialogue.last().text?.id)
         assertEquals(before, doc.toJson())
         assertEquals(before, SceneDocument.fromJson(before).toJson())
     }
