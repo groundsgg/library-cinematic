@@ -127,7 +127,10 @@ tasks.register("verifyDemoArchives") {
     val expected =
         mapOf(
             "cinematic-core" to ("core/Flight.kt" to "core/Flight.html"),
-            "cinematic-editor" to ("asset/SceneDocument.kt" to "asset/SceneDocument.html"),
+            "cinematic-scene" to ("scene/Cinematic.kt" to "scene/Cinematic.html"),
+            "cinematic-dialogue" to ("dialogue/Dialogue.kt" to "dialogue/DialogueTrack.html"),
+            "cinematic-editor" to ("editor/RouteEditor.kt" to "editor/RouteEditor.html"),
+            "cinematic-story" to ("asset/SceneDocument.kt" to "asset/SceneDocument.html"),
             "cinematic-minestom" to
                 ("minestom/playback/Camera.kt" to "minestom/playback/Playback.html"),
         ) +

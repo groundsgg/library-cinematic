@@ -25,7 +25,7 @@ repositories {
 }
 
 dependencies {
-    api(project(":cinematic-editor"))
+    api(project(":cinematic-scene"))
     api("gg.grounds:npc-core:2.1.0")
     testImplementation(kotlin("test-junit5"))
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.13.4")

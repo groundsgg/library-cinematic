@@ -103,7 +103,7 @@ constructor(
         chapter.audio.forEachIndexed { i, clip ->
             if (clip.actor != null && compiled.stage.actors.none { it.id == clip.actor })
                 failScene(SceneError.UNKNOWN_REFERENCE, "$.audio[$i].actor")
-            if (clip.position != null && !coordinate(clip.position))
+            if (clip.position?.let(::coordinate) == false)
                 failScene(SceneError.MALFORMED, "$.audio[$i].position")
             if (clip.end > compiled.duration + 1e-8)
                 failScene(SceneError.INVALID_TIME, "$.audio[$i].end")

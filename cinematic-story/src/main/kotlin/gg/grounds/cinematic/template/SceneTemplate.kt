@@ -79,7 +79,7 @@ internal constructor(
     public val audio: List<AudioClip> = java.util.List.copyOf(clips)
 
     init {
-        require(audio.all { it.position == null || coordinate(it.position) }) {
+        require(audio.all { it.position?.let(::coordinate) != false }) {
             "Invalid audio placement"
         }
         val ids = plan.stage.actors.map { it.id }.toSet()

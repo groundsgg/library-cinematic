@@ -158,7 +158,8 @@ internal constructor(
     private val authored = shots.toList()
 
     @JvmSynthetic
-    internal fun placed(next: Stage, transform: ScenePlacement): CompiledCinematic {
+    /** Place the compiled camera and use the supplied transformed stage. */
+    public fun placed(next: Stage, transform: ScenePlacement): CompiledCinematic {
         val combined = placement?.then(transform) ?: transform
         for (path in paths.distinct()) for (node in path.points) {
             val p = node.point
@@ -176,7 +177,8 @@ internal constructor(
     private val starts = DoubleArray(paths.size)
     /** Camera time in seconds including the last shake, excluding caption and overlay tails. */
     public val duration: Double
-    @get:JvmSynthetic internal val arrivals: List<Arrival>
+    /** Immutable arrival events in timeline order, including both sides of each cut. */
+    public val arrivals: List<Arrival>
     private val scene: SceneTrack
     /** True when at least one sky or time key is present. */
     public val hasEnvironment: Boolean

@@ -11,7 +11,7 @@ import java.io.IOException
 
 /** Keep field locations and reject duplicate members before a JSON tree can overwrite them. */
 @JvmSynthetic
-internal fun sceneJson(source: String): JsonObject {
+public fun sceneJson(source: String): JsonObject {
     if (source.length > SCENE_BYTE_LIMIT || source.toByteArray().size > SCENE_BYTE_LIMIT)
         failScene(SceneError.TOO_LARGE, "$")
     val reader = JsonReader(source.reader()).apply { strictness = Strictness.STRICT }
@@ -56,7 +56,8 @@ internal fun sceneJson(source: String): JsonObject {
 }
 
 @JvmSynthetic
-internal inline fun <T> sceneField(path: String, read: () -> T): T =
+/** Preserve nested diagnostics and report invalid values at the given field. */
+public inline fun <T> sceneField(path: String, read: () -> T): T =
     try {
         read()
     } catch (e: SceneFault) {

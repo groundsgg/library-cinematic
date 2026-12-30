@@ -33,7 +33,8 @@ public enum class Motion {
 
 private val resource = Regex("[a-zA-Z0-9_][a-zA-Z0-9_.:/-]{0,127}")
 
-@JvmSynthetic internal fun coordinate(v: Vec3) = maxOf(abs(v.x), abs(v.y), abs(v.z)) <= 3e7
+/** Check all axes against the portable world bounds. */
+@JvmSynthetic public fun coordinate(v: Vec3): Boolean = maxOf(abs(v.x), abs(v.y), abs(v.z)) <= 3e7
 
 @JvmSynthetic
 internal fun distance(a: Vec3, b: Vec3) = hypot(hypot(a.x - b.x, a.z - b.z), a.y - b.y)
@@ -390,7 +391,8 @@ constructor(actors: List<Actor> = emptyList(), focus: List<FocusKey> = emptyList
 }
 
 @JvmSynthetic
-internal fun Stage.validateRoles(next: Stage, keep: Set<String>) {
+/** Check that retained roles exist in both casts and use the same model. */
+public fun Stage.validateRoles(next: Stage, keep: Set<String>) {
     for (id in keep) {
         val role = requireNotNull(actors.find { it.id == id })
         require(
