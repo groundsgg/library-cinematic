@@ -11,6 +11,7 @@ import gg.grounds.cinematic.dialogue.LineText;
 import gg.grounds.cinematic.dialogue.ReplyKind;
 import gg.grounds.cinematic.minestom.playback.CameraView;
 import gg.grounds.cinematic.minestom.playback.Playback;
+import gg.grounds.cinematic.minestom.playback.PlaybackGroup;
 import gg.grounds.cinematic.minestom.playback.Result;
 import gg.grounds.cinematic.scene.CompiledCinematic;
 import gg.grounds.cinematic.story.DecisionEnd;
@@ -27,6 +28,7 @@ import net.minestom.server.coordinate.Vec;
 
 public final class Consumer implements CameraView {
   private int closes;
+  private int actorCloses;
   private Pos last;
 
   public boolean prepare(Pos position) {
@@ -51,7 +53,7 @@ public final class Consumer implements CameraView {
     closes++;
   }
 
-  private static void bindGuard(Playback playback) {
+  private void bindGuard(Playback playback) {
     playback.bindActors(
         actor ->
             new ActorBinding() {
@@ -69,7 +71,9 @@ public final class Consumer implements CameraView {
 
               public void render(RootPose root, ClipPose clip, Pose head) {}
 
-              public void close() {}
+              public void close() {
+                actorCloses++;
+              }
             });
   }
 
@@ -78,7 +82,7 @@ public final class Consumer implements CameraView {
     var view = new Consumer();
     var chapter = document.getChapters().get(document.getId());
     try (var playback = new Playback(document.getPlan(), Vec.ZERO, view)) {
-      bindGuard(playback);
+      view.bindGuard(playback);
       playback.bindStory(document.getGraph());
       var vote =
           new DecisionRound(
@@ -133,6 +137,7 @@ public final class Consumer implements CameraView {
     var placed = market.instantiate(pivot, 90.0, bindings);
     if (!placed.getChapters().keySet().equals(market.getChapters().keySet()))
       throw new AssertionError();
+    verifyGroup(market.getPlan());
     verifyDecision(market, "gate");
     verifyDecision(market, "square");
     var files = new CinematicFiles(Path.of("../cinematics"));
@@ -161,7 +166,7 @@ public final class Consumer implements CameraView {
               return null;
             });
         if (id.equals("market")) {
-          bindGuard(playback);
+          view.bindGuard(playback);
         }
         playback.start(0);
         playback.pause();
@@ -182,5 +187,56 @@ public final class Consumer implements CameraView {
         throw new AssertionError(markers + " " + arrivals);
       if (view.closes != 1) throw new AssertionError("Unexpected cleanup count for " + id);
     }
+  }
+
+  // Exercise the packaged group clock and role cleanup with packet-free camera views.
+  // Elapsed times are diagnostics only. A shared CI runner has no fixed latency budget.
+  private static void verifyGroup(CompiledCinematic plan) {
+    final int viewers = 32;
+    final int frames = 100;
+    final int warmup = 5;
+    final int rounds = 20;
+    var samples = new long[rounds * frames];
+    for (int round = -warmup; round < rounds; round++) {
+      var cameras = new ArrayList<Consumer>();
+      var members = new ArrayList<Playback>();
+      for (int index = 0; index < viewers; index++) {
+        var view = new Consumer();
+        cameras.add(view);
+        var playback = new Playback(plan, Vec.ZERO, view);
+        view.bindGuard(playback);
+        members.add(playback);
+      }
+      try (var group = new PlaybackGroup(members)) {
+        group.tick(0);
+        for (int frame = 0; frame < frames; frame++) {
+          long start = System.nanoTime();
+          group.tick((frame + 1L) * 50_000_000L);
+          if (round >= 0) samples[round * frames + frame] = System.nanoTime() - start;
+        }
+        var expected = cameras.getFirst().last;
+        if (expected == null || cameras.stream().anyMatch(camera -> !expected.equals(camera.last)))
+          throw new AssertionError("Group camera positions differ");
+        group.pause();
+        members.getFirst().skip();
+        group.resume();
+        group.tick(5_050_000_000L);
+        if (members.getFirst().getResult() != Result.SKIPPED || group.getFinished())
+          throw new AssertionError("Skipping one viewer stopped the group");
+        group.skip();
+        if (!group.getFinished()) throw new AssertionError("Group still active");
+      }
+      for (var view : cameras)
+        if (view.closes != 1 || view.actorCloses != 1)
+          throw new AssertionError("Camera and guard must each close once");
+    }
+    java.util.Arrays.sort(samples);
+    System.out.printf(
+        Locale.ROOT,
+        "Market group (%d viewers, %d ticks) median %.3f ms, p95 %.3f ms%n",
+        viewers,
+        samples.length,
+        samples[samples.length / 2] / 1e6,
+        samples[samples.length * 95 / 100 - 1] / 1e6);
   }
 }

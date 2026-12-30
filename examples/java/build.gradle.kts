@@ -2,13 +2,7 @@ plugins { application }
 
 java { toolchain.languageVersion.set(JavaLanguageVersion.of(25)) }
 
-repositories {
-    exclusiveContent {
-        forRepository { maven { url = uri("../../build/demo-repo") } }
-        filter { includeGroup("gg.grounds") }
-    }
-    mavenCentral()
-}
+apply(from = "../repositories.gradle.kts")
 
 val cinematicVersion =
     providers

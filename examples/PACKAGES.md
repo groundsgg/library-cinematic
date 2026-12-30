@@ -39,7 +39,7 @@ The first command publishes core, editor and Minestom to `build/demo-repo`. It c
 
 The [portable Java](java/src/main/java/CameraDemo.java) and [portable Kotlin](kotlin/src/main/kotlin/Market.kt) examples load the market scene and exercise validation and decision callbacks. Both check that the server class is absent. The [Minestom consumer](consumer/src/main/java/Consumer.java) verifies playback separately. Local builds require access to public Gradle and Maven dependencies on a cold cache. They require no Grounds service or package credentials.
 
-The release verification job runs the Minestom consumer with `-Preleased=true` and the released version. Reading published artifacts from GitHub Packages requires `GITHUB_ACTOR` and a `GITHUB_TOKEN` with package read access to `groundsgg/library-cinematic`.
+The release verification job runs all three consumers with `-Preleased=true` and the released version. For local checks use Gradle properties `github.user` and `github.token`, or supply `GITHUB_ACTOR` and a `GITHUB_TOKEN` with package read access to `groundsgg/library-cinematic`.
 
 ### Optional NPC adapter
 
