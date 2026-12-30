@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.11.0](https://github.com/groundsgg/library-cinematic/compare/v0.10.0...v0.11.0) (2026-12-30)
+
+
+### Features
+
+* **example:** run the licensed market story with standalone providers ([#91](https://github.com/groundsgg/library-cinematic/issues/91)) ([aab95ae](https://github.com/groundsgg/library-cinematic/commit/aab95ae86bd5e2db683a638162353ace8c4e63fa)), refs [#77](https://github.com/groundsgg/library-cinematic/issues/77)
+* **npc:** support standalone models without package credentials ([#84](https://github.com/groundsgg/library-cinematic/issues/84)) ([9041664](https://github.com/groundsgg/library-cinematic/commit/90416640268a720b9f8a57ac89f33a046738dd8b)), refs [#75](https://github.com/groundsgg/library-cinematic/issues/75)
+* **paper:** add independent viewer camera sessions ([#90](https://github.com/groundsgg/library-cinematic/issues/90)) ([d53764f](https://github.com/groundsgg/library-cinematic/commit/d53764f5926f4689ad030354a0cf1e5a5d718b97)), refs [#76](https://github.com/groundsgg/library-cinematic/issues/76)
+* **story:** bind viewer services across chapters and dialogue outcomes ([#85](https://github.com/groundsgg/library-cinematic/issues/85)) ([95f09fe](https://github.com/groundsgg/library-cinematic/commit/95f09fe7d78266e5dde0242da7c098cb12600a93)), refs [#74](https://github.com/groundsgg/library-cinematic/issues/74)
+
 ## [0.10.0](https://github.com/groundsgg/library-cinematic/compare/v0.8.0...v0.10.0) (2026-12-30)
 
 
