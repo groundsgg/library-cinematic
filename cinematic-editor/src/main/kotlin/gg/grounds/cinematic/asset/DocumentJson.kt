@@ -88,7 +88,15 @@ internal object DocumentJson {
                                 addProperty("seconds", line.seconds)
                                 addProperty("duration", line.duration)
                                 addProperty("mode", line.mode.name)
-                                add("text", text(line.text))
+                                line.text?.let { add("text", text(it)) }
+                                line.reference?.let { ref ->
+                                    addProperty("dialogueId", ref.id)
+                                    if (ref.outcomes.isNotEmpty())
+                                        add(
+                                            "outcomes",
+                                            JsonArray().apply { ref.outcomes.forEach { add(it) } },
+                                        )
+                                }
                                 line.speaker?.let { addProperty("speaker", it) }
                                 if (line.choices.isNotEmpty())
                                     add(
@@ -150,11 +158,52 @@ internal object DocumentJson {
 
     private fun JsonObject.readLine(path: String): DialogueLine =
         sceneField(path) {
-            fields(setOf("seconds", "duration", "mode", "speaker", "text", "choices"), path)
+            fields(
+                setOf(
+                    "seconds",
+                    "duration",
+                    "mode",
+                    "speaker",
+                    "text",
+                    "choices",
+                    "dialogueId",
+                    "outcomes",
+                ),
+                path,
+            )
             val start = number("seconds")
             val duration = number("duration")
             if (start < 0) failScene(SceneError.INVALID_TIME, "$path.seconds")
             if (duration !in 0.05..600.0) failScene(SceneError.INVALID_TIME, "$path.duration")
+            val mode = DialogueMode.valueOf(get("mode").string())
+            if (has("dialogueId")) {
+                for (field in listOf("text", "choices")) if (has(field))
+                    failScene(SceneError.MALFORMED, "$path.$field")
+                val id = sceneField("$path.dialogueId") { get("dialogueId").string() }
+                if (!dialogueId.matches(id)) failScene(SceneError.INVALID_ID, "$path.dialogueId")
+                val exits = linkedSetOf<String>()
+                sceneField("$path.outcomes") {
+                    get("outcomes")?.asJsonArray?.forEachIndexed { index, item ->
+                        val field = "$path.outcomes[$index]"
+                        val exit = sceneField(field) { item.string() }
+                        if (!assetId.matches(exit)) failScene(SceneError.INVALID_ID, field)
+                        if (!exits.add(exit)) failScene(SceneError.DUPLICATE_ID, field)
+                    }
+                    require(
+                        if (mode == DialogueMode.INTERACTIVE) exits.size in 1..16
+                        else !has("outcomes")
+                    )
+                }
+                return@sceneField DialogueLine(
+                    start,
+                    null,
+                    mode,
+                    duration,
+                    get("speaker")?.string(),
+                    reference = DialogueReference(id, exits.toList()),
+                )
+            }
+            if (has("outcomes")) failScene(SceneError.MALFORMED, "$path.outcomes")
             val seen = mutableSetOf<String>()
             val choices =
                 get("choices")
@@ -171,7 +220,7 @@ internal object DocumentJson {
             DialogueLine(
                 start,
                 getAsJsonObject("text").readText("$path.text"),
-                DialogueMode.valueOf(get("mode").string()),
+                mode,
                 duration,
                 get("speaker")?.string(),
                 choices,

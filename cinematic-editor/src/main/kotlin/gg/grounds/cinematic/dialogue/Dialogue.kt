@@ -42,7 +42,8 @@ public fun interface LineCatalog {
  * A line on the sequence clock. For interactive lines [duration] is the real-time input timeout.
  *
  * @property seconds Start time in scene seconds.
- * @property text Localized line reference.
+ * @property text Localized inline text. Absent for catalogue references.
+ * @property reference Conversation resolved by the host instead of inline text and choices.
  * @property mode Presentation requested from the host.
  * @property duration Display time in scene seconds or input timeout in real seconds.
  * @property speaker Optional role ID, required for spatial dialogue.
@@ -51,19 +52,28 @@ public class DialogueLine
 @JvmOverloads
 constructor(
     public val seconds: Double,
-    public val text: LineText,
+    public val text: LineText?,
     public val mode: DialogueMode,
     public val duration: Double,
     public val speaker: String? = null,
     choices: List<LineText> = emptyList(),
+    public val reference: DialogueReference? = null,
 ) {
     /** Ordered answers. The stable text ID, never the translated label, is returned. */
     public val choices: List<LineText> = java.util.List.copyOf(choices)
 
+    /** IDs accepted by the timeline regardless of the host's presentation or language. */
+    public val outcomes: List<String> =
+        reference?.outcomes ?: java.util.List.copyOf(this.choices.map { it.id })
+
     init {
+        require((text == null) == (reference != null))
+        require(reference == null || choices.isEmpty())
         require(seconds.isFinite() && seconds >= 0 && duration in 0.05..600.0)
         require(mode != DialogueMode.SPATIAL || speaker != null)
-        require(if (mode == DialogueMode.INTERACTIVE) choices.size in 1..16 else choices.isEmpty())
+        require(
+            if (mode == DialogueMode.INTERACTIVE) outcomes.size in 1..16 else outcomes.isEmpty()
+        )
         require(choices.distinctBy { it.id }.size == choices.size)
     }
 }
@@ -115,21 +125,23 @@ internal constructor(
     private fun local(value: LineText) =
         catalog.resolve(locale, value.id)?.takeUnless { it.isBlank() } ?: value.fallback
 
-    /** Localized line, also usable for chat or screen readers. */
-    public val text: String = local(line.text)
-    /** Ordered localized labels by stable answer ID. */
+    /**
+     * Localized inline line. For a reference the host supplies all text through its own renderer.
+     */
+    public val text: String? = line.text?.let(::local)
+    /** Ordered inline labels. Referenced conversations own their choices and return only exits. */
     public val choices: Map<String, String> =
         java.util.Collections.unmodifiableMap(line.choices.associate { it.id to local(it) })
     @get:JvmSynthetic @set:JvmSynthetic internal var reply: DialogueResult? = null
 
     /** Returns false for stale, duplicate or unknown answers. */
-    public fun answer(id: String): Boolean = id in choices && submit(ReplyKind.ANSWER, id)
+    public fun answer(id: String): Boolean = id in line.outcomes && submit(ReplyKind.ANSWER, id)
 
     /** Dismiss the question without selecting an answer. */
     public fun cancel(): Boolean = submit(ReplyKind.CANCELLED, null)
 
     private fun submit(kind: ReplyKind, id: String?): Boolean {
-        if (reply != null || choices.isEmpty()) return false
+        if (reply != null || line.outcomes.isEmpty()) return false
         reply = DialogueResult(line, kind, id)
         return true
     }

@@ -33,7 +33,7 @@ fun main() {
     val story = SceneDocument.fromJson(document.toJson()).instantiate(pivot, 90.0, inputs)
     val market = story.chapters.getValue(document.id)
     check(market.audio.any { it.actor == "guard" })
-    check(market.dialogue.last().text.fallback == "Which way?")
+    check(market.dialogue.last().text?.fallback == "Which way?")
     check(market.plan.sample(0.0) != document.plan.sample(0.0))
     val scene = story.graph.scenes.getValue(document.id)
     val destinations = mutableListOf<String>()

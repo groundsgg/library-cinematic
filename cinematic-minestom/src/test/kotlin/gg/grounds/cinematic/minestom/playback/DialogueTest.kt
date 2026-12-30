@@ -153,7 +153,7 @@ class DialogueTest {
                 { locale },
                 { language, _ -> if (language == Locale.GERMAN) "Hallo" else null },
                 { q ->
-                    shown += q.text
+                    shown += requireNotNull(q.text)
                     object : DialoguePanel {
                         override fun move(head: Vec3?) {
                             head?.let { heads += it }
