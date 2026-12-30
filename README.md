@@ -4,7 +4,7 @@ A Kotlin camera library for JVM 25 with a Java API. The core samples camera path
 
 ## Quick start
 
-Build with JDK 25 and run the [Minestom demo](examples/minestom). The default build uses public dependencies and needs no GitHub token. The optional NPC adapter requires separate package access.
+Build with JDK 25 and run the [Minestom demo](examples/minestom). The default build uses public dependencies and needs no GitHub token. The NPC adapter accepts your own models. Only the optional Grounds model example needs separate package access.
 
 ```sh
 ./gradlew build
