@@ -1,7 +1,6 @@
 # Cinematic 1.x compatibility policy
 
-This policy starts with the first 1.0.0 release. The current 0.x series can change
-APIs and asset formats without migrations. The release tag and its published Maven
+This policy starts with the first 1.0.0 release. The 0.x series has no migration guarantee for APIs or asset formats. The release tag and its published Maven
 artifacts establish the baseline.
 
 ## Scope
@@ -70,9 +69,10 @@ viewer limit. Compare runs on the same host and inspect regressions before relea
    baseline and the preceding release. Run those compiled consumers against the
    candidate, then recompile their sources and rerun the assets and cleanup tests.
 3. Review the [Release Please configuration](release-please-config.json), proposed
-   version, changelog, dependency updates and required checks. Complete the
+   version, changelog, dependency updates and required checks. Verify the
    [market acceptance](https://github.com/groundsgg/library-cinematic/issues/10)
-   before tagging 1.0.
+   before tagging 1.0. Repeat it for changes to playback or export and record
+   the map version and scene checksum.
 4. The [tag workflow](.github/workflows/release.yml) publishes the default modules
    and then runs all three consumers against the exact released version. Verify
    the workflow results and the published classifiers before announcing support.
