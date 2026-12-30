@@ -12,6 +12,8 @@ public class CameraDemo {
   public static void main(String[] args) throws java.io.IOException {
     if (ClassLoader.getSystemResource("net/minestom/server/MinecraftServer.class") != null)
       throw new AssertionError("Unexpected server dependency");
+    if (ClassLoader.getSystemResource("gg/grounds/cinematic/editor/RouteEditor.class") != null)
+      throw new AssertionError("Unexpected authoring dependency");
     var text = Files.readString(Path.of("../cinematics/scenes/market.json"));
     var events = new ArrayList<String>();
     var validator =

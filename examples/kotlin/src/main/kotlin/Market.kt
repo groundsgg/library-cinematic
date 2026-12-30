@@ -14,6 +14,7 @@ import java.nio.file.Path
 
 fun main() {
     check(ClassLoader.getSystemResource("net/minestom/server/MinecraftServer.class") == null)
+    check(ClassLoader.getSystemResource("gg/grounds/cinematic/editor/RouteEditor.class") == null)
     verifyAssets(Path.of("../cinematics"))
     val source = Files.readString(Path.of("../cinematics/scenes/market.json"))
     var checked = false

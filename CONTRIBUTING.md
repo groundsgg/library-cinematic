@@ -9,19 +9,20 @@ Use JDK 25 and the Gradle wrapper. Keep the core independent of server APIs and 
 ./gradlew -p examples/java run
 ./gradlew -p examples/kotlin run
 ./gradlew -p examples/consumer run
+./gradlew -p examples/paper run
 ```
 
 Open a pull request with a Conventional Commit title and describe how you tested it. For visual changes, include the client version, pack state and reproduction steps.
 
 ## Check a release candidate locally
 
-Use the same version for the local Maven repository and all three consumers.
+Use the same version for the local Maven repository and all four consumers.
 For example, to check the first stable version before the release PR changes `version.txt`, run
 
 ```sh
 candidate=1.0.0
 ./gradlew build verifyDemoArchives -PversionOverride="$candidate"
-for example in java kotlin consumer; do
+for example in java kotlin consumer paper; do
   ./gradlew -p "examples/$example" run -PcinematicVersion="$candidate"
 done
 ```
