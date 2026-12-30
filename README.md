@@ -4,7 +4,7 @@ A Kotlin camera library for JVM 25 with a Java API. The core samples camera path
 
 ## Quick start
 
-Build with JDK 25 and run the [Minestom demo](examples/minestom).
+Build with JDK 25 and run the [Minestom demo](examples/minestom). The default build uses public dependencies and needs no GitHub token. The optional NPC adapter requires separate package access.
 
 ```sh
 ./gradlew build
@@ -13,6 +13,8 @@ Build with JDK 25 and run the [Minestom demo](examples/minestom).
 
 Connect a Java Edition 26.4.1 client to `127.0.0.1:25589` and try `/sequence reprise`. Press Shift to stop.
 
-[Library and Java example](https://github.com/groundsgg/docs/blob/9548cefe2f15cc18aabc7d43344cc7a443883a21/reference/libraries/cinematic/index.mdx) · [Minestom guide](https://github.com/groundsgg/docs/blob/9548cefe2f15cc18aabc7d43344cc7a443883a21/reference/libraries/cinematic/minestom.mdx) · [JSON formats](https://github.com/groundsgg/docs/blob/9548cefe2f15cc18aabc7d43344cc7a443883a21/reference/libraries/cinematic/formats.mdx)
+For a standalone application, follow the [local Maven and Java/Kotlin examples](examples/PACKAGES.md#verify-packaged-modules). Downloading published binaries from GitHub Packages requires authentication.
 
-[1.x compatibility](COMPATIBILITY.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE) · [Third-party notices](NOTICE)
+[Library and Java example](https://github.com/groundsgg/docs/blob/5ab4f089cdc63cf477aae3de3da65fc30b69026d/reference/libraries/cinematic/index.mdx) · [Minestom guide](https://github.com/groundsgg/docs/blob/5ab4f089cdc63cf477aae3de3da65fc30b69026d/reference/libraries/cinematic/minestom.mdx) · [JSON formats](https://github.com/groundsgg/docs/blob/5ab4f089cdc63cf477aae3de3da65fc30b69026d/reference/libraries/cinematic/formats.mdx)
+
+[1.x compatibility](COMPATIBILITY.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE) · [Third-party notices](NOTICE)

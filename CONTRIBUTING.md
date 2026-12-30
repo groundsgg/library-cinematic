@@ -30,4 +30,4 @@ These checks use `build/demo-repo`. With [NPC package access](examples/PACKAGES.
 add `-PwithNpc` to the build to check the experimental adapter too.
 Review the [1.x compatibility policy](COMPATIBILITY.md) before approving a release.
 
-Release Please prepares version changes on main. Maintainers review the release PR before publication. See the [maintainer guide](https://github.com/groundsgg/docs/blob/9548cefe2f15cc18aabc7d43344cc7a443883a21/reference/libraries/cinematic/contributing.mdx) for package verification.
+Release Please prepares version changes on main. Maintainers review the release PR before publication. See the [maintainer guide](https://github.com/groundsgg/docs/blob/5ab4f089cdc63cf477aae3de3da65fc30b69026d/reference/libraries/cinematic/contributing.mdx) for package verification.
