@@ -20,7 +20,7 @@ Java and Kotlin use the same class names. Start with `gg.grounds.cinematic` and 
 | cinematic-minestom | minestom.media    | VanillaAudio, TimelineShader                                      |
 | cinematic-npc      | npc               | NpcActors, NpcVisual                                              |
 
-Use `cinematic-story` to validate and sample [portable scenes](cinematics/scenes/README.md) without a server. It brings in `cinematic-dialogue`, `cinematic-scene` and `cinematic-core`. Add `cinematic-editor` for interactive editing. Add the Minestom adapter for viewer playback. The experimental NPC adapter is optional.
+Use `cinematic-story` to validate and sample [portable scenes](cinematics/scenes/README.md) without a server. It brings in `cinematic-dialogue`, `cinematic-scene` and `cinematic-core`. Add `cinematic-editor` for interactive editing. Add the Minestom adapter for viewer playback. Use `cinematic-npc` with your own `NpcVisual` implementation for private copies and exclusive world ownership.
 
 The [Java consumer](consumer/src/main/java/Consumer.java) shows how to combine a scene store, playback and decisions. The [Minestom example](minestom/src/main/kotlin/Demo.kt) shows Kotlin imports and editor wiring.
 
@@ -41,6 +41,6 @@ The [portable Java](java/src/main/java/CameraDemo.java) and [portable Kotlin](ko
 
 The release verification job runs all three consumers with `-Preleased=true` and the released version. For local checks use Gradle properties `github.user` and `github.token`, or supply `GITHUB_ACTOR` and a `GITHUB_TOKEN` with package read access to `groundsgg/library-cinematic`.
 
-### Optional NPC adapter
+### Optional Grounds model example
 
-The default CI summary explicitly records the NPC adapter as skipped. To test it separately, run `./gradlew -PwithNpc :cinematic-npc:build`. Resolving `gg.grounds:npc-core:2.1.0` requires package read access to `groundsgg/library-npc`. Use the same environment variables or the Gradle user properties `github.user` and `github.token`. Keep credentials outside the checkout.
+The default build includes the portable NPC adapter and its tests. To test the [Grounds bridge](grounds-npc) as well, run `./gradlew -PwithNpc :examples:grounds-npc:build`. Resolving `gg.grounds:npc-core:2.1.0` requires package read access to `groundsgg/library-npc`. Use the same environment variables or the Gradle user properties `github.user` and `github.token`. Keep credentials outside the checkout.

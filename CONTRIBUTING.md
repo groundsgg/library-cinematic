@@ -27,7 +27,7 @@ done
 ```
 
 These checks use `build/demo-repo`. With [NPC package access](examples/PACKAGES.md#verify-packaged-modules),
-add `-PwithNpc` to the build to check the experimental adapter too.
+add `-PwithNpc` to the build to check the optional Grounds model example too.
 Review the [1.x compatibility policy](COMPATIBILITY.md) before approving a release.
 
 Release Please prepares version changes on main. Maintainers review the release PR before publication. See the [maintainer guide](https://github.com/groundsgg/docs/blob/5ab4f089cdc63cf477aae3de3da65fc30b69026d/reference/libraries/cinematic/contributing.mdx) for package verification.

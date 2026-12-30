@@ -6,5 +6,7 @@ include("cinematic-minestom", "examples:minestom")
 
 include("cinematic-scene", "cinematic-dialogue", "cinematic-story", "cinematic-editor")
 
-// Building the standalone modules must never require a GitHub Packages login.
-if (providers.gradleProperty("withNpc").isPresent) include("cinematic-npc")
+include("cinematic-npc")
+
+// Only the optional integration example consumes the Grounds NPC SDK.
+if (providers.gradleProperty("withNpc").isPresent) include("examples:grounds-npc")

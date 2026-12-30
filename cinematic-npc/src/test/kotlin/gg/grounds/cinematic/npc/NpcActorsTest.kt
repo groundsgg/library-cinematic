@@ -7,13 +7,9 @@ import gg.grounds.cinematic.actor.RootPose
 import gg.grounds.cinematic.actor.Stage
 import gg.grounds.cinematic.actor.Waypoint
 import gg.grounds.cinematic.core.*
-import gg.grounds.npc.core.animation.*
-import gg.grounds.npc.core.math.NpcVector3
-import gg.grounds.npc.core.model.*
 import kotlin.test.*
 
 class NpcActorsTest {
-    val zero = NpcVector3.ZERO
     val spot = Vec3(0.0, 0.0, 0.0)
     val actor =
         Actor(
@@ -25,21 +21,19 @@ class NpcActorsTest {
     val stage = Stage(listOf(actor))
 
     class Visual : NpcVisual {
-        private val pivot = NpcVector3(0.0, 1.5, 0.0)
-        override val model =
-            NpcModel(
-                "demo:guard",
-                NpcBounds(NpcVector3(0.0, 1.0, 0.0), NpcVector3(1.0, 2.0, 1.0)),
-                listOf(NpcBone("head", null, pivot, NpcVector3.ZERO)),
-                listOf(NpcPart("head", "demo:helmet", pivot, pivot, NpcVector3.ZERO)),
-                mapOf("walk" to NpcClip(NpcLoopMode.LOOP, 1.0, emptyMap())),
-                emptyMap(),
-            )
+        override val clips = mapOf("walk" to 1.0)
+
+        override fun anchor(name: String) = if (name == "head") Vec3(0.0, 1.5, 0.0) else null
+
         var removed = 0
         val frames = mutableListOf<RootPose>()
 
-        override fun apply(root: RootPose, pose: NpcPose) {
-            assertEquals(1, pose.parts.size)
+        override fun apply(
+            root: RootPose,
+            clip: gg.grounds.cinematic.actor.ClipPose,
+            headRotation: Vec3,
+        ) {
+            assertTrue(clip.seconds.isFinite())
             frames.add(root)
         }
 

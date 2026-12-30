@@ -104,6 +104,7 @@ spotless {
         target(
             "cinematic-*/src/**/*.kt",
             "examples/minestom/src/**/*.kt",
+            "examples/grounds-npc/src/**/*.kt",
             "examples/kotlin/src/**/*.kt",
         )
         ktfmt("0.63").kotlinlangStyle()
@@ -139,10 +140,8 @@ tasks.register("verifyDemoArchives") {
             "cinematic-story" to ("asset/SceneDocument.kt" to "asset/SceneDocument.html"),
             "cinematic-minestom" to
                 ("minestom/playback/Camera.kt" to "minestom/playback/Playback.html"),
-        ) +
-            if (findProject(":cinematic-npc") != null)
-                mapOf("cinematic-npc" to ("npc/NpcActors.kt" to "npc/NpcActors.html"))
-            else emptyMap()
+            "cinematic-npc" to ("npc/NpcActors.kt" to "npc/NpcActors.html"),
+        )
     dependsOn(expected.keys.map { ":$it:publishAllPublicationsToDemoRepository" })
     doLast {
         fun verifyNotice(zip: ZipFile, path: String, source: File) {

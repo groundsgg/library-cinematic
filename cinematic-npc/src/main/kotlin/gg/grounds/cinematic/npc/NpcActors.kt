@@ -7,9 +7,6 @@ import gg.grounds.cinematic.actor.ActorSource
 import gg.grounds.cinematic.actor.ClipPose
 import gg.grounds.cinematic.actor.RootPose
 import gg.grounds.cinematic.core.*
-import gg.grounds.npc.core.animation.*
-import gg.grounds.npc.core.math.NpcVector3
-import gg.grounds.npc.core.model.NpcModel
 import java.util.function.Function
 import kotlin.math.*
 
@@ -17,20 +14,23 @@ import kotlin.math.*
  * A prepared visual. Keep private copies hidden from other connections, respecting host visibility.
  */
 public interface NpcVisual : AutoCloseable {
-    /** Numeric model validated by the NPC library. */
-    public val model: NpcModel
+    /** Map clip identifiers to durations in seconds. */
+    public val clips: Map<String, Double>
 
-    /** Publish the model-local part matrices with the sampled root in scene coordinates. */
-    public fun apply(root: RootPose, pose: NpcPose)
+    /** Return a model-local pivot in blocks, or null to use a standard anchor. */
+    public fun anchor(name: String): Vec3? = null
+
+    /**
+     * Sample the exact clip time without advancing a second clock or replaying sounds. Head
+     * rotation is model-local pitch, yaw and roll in degrees around X, Y and Z.
+     */
+    public fun apply(root: RootPose, clip: ClipPose, headRotation: Vec3)
 
     /** Remove the private instance or restore the shared model and its prior animation driver. */
     override fun close()
 }
 
 /**
- * Experimental, opt-in adapter built with `-PwithNpc`. Its API may change independently of the
- * portable modules. Neither core nor editor requires the NPC library.
- *
  * Adapter for a single scene world. Reuse this registry across its simultaneous playbacks.
  * Ownership checks run on the host thread. Each host must enforce its own connection policy.
  */
@@ -53,20 +53,11 @@ public class NpcActors {
         try {
             val visual = if (shared) requireNotNull(control).apply(actor) else create.apply(actor)
             object : ActorBinding {
-                private val model
-                    get() = visual.model
-
                 override val clips
-                    get() = model.animations.mapValues { it.value.lengthSeconds }
+                    get() = visual.clips
 
                 override fun anchor(name: String, root: RootPose): Vec3? {
-                    val point =
-                        when (name) {
-                            "head" -> model.headBone?.origin
-                            "body" -> model.bounds.center
-                            "feet" -> NpcVector3.ZERO
-                            else -> model.bones.find { it.id == name }?.origin
-                        } ?: return null
+                    val point = visual.anchor(name) ?: return null
                     val p = root.position
                     val theta = Math.toRadians(root.yaw)
                     return Vec3(
@@ -81,16 +72,7 @@ public class NpcActors {
                     val z = head.lookAt.z - head.position.z
                     val yaw = Math.IEEEremainder(Math.toDegrees(atan2(-x, z)) - root.yaw, 360.0)
                     val pitch = Math.toDegrees(atan2(head.position.y - head.lookAt.y, hypot(x, z)))
-                    // NPC's independent private clip clock cannot follow a cinematic seek.
-                    // Sampling the pure model also suppresses one-shot animation sounds.
-                    val pose =
-                        NpcPoseSampler.sample(
-                            model,
-                            clip.clip,
-                            clip.seconds,
-                            NpcVector3(pitch, -yaw, 0.0),
-                        )
-                    visual.apply(root, pose)
+                    visual.apply(root, clip, Vec3(pitch, -yaw, 0.0))
                 }
 
                 private var closed = false
