@@ -1,18 +1,21 @@
 import gg.grounds.cinematic.actor.ActorSource
+import gg.grounds.cinematic.actor.AnchorLookup
 import gg.grounds.cinematic.asset.CinematicFiles
 import gg.grounds.cinematic.asset.SceneStore
 import gg.grounds.cinematic.core.*
-import gg.grounds.cinematic.dialogue.ReplyKind
 import gg.grounds.cinematic.minestom.editor.CameraEditor
+import gg.grounds.cinematic.minestom.media.VanillaAudio
 import gg.grounds.cinematic.minestom.playback.DisplayCamera
 import gg.grounds.cinematic.minestom.playback.Playback
 import gg.grounds.cinematic.minestom.playback.Presentation
-import gg.grounds.cinematic.story.DecisionEnd
+import gg.grounds.cinematic.npc.NpcActors
 import gg.grounds.cinematic.story.DecisionRule
+import gg.grounds.cinematic.story.StoryProviders
 import gg.grounds.cinematic.template.SceneActor
 import gg.grounds.cinematic.template.TemplateBindings
 import java.io.IOException
 import java.nio.file.Path
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import net.minestom.server.MinecraftServer
 import net.minestom.server.command.builder.Command
@@ -238,55 +241,50 @@ fun main(args: Array<String>) {
         }
         active.computeIfAbsent(p) {
             p.sendActionBar(net.kyori.adventure.text.Component.empty())
-            Playback.sequence(plan, Vec.ZERO, p, Window(p), packed)
-                .bindActors(
-                    { role ->
+            val actors =
+                NpcActors()
+                    .provider({ role ->
                         require(role.source == ActorSource.MODEL && role.reference == "guard")
                         MarketGuard(p)
-                    },
-                    { _, _, _ ->
-                        p.position.let {
-                            gg.grounds.cinematic.core.Vec3(it.x(), it.y() + p.eyeHeight, it.z())
-                        }
-                    },
-                )
-                .also { playback ->
-                    if (bound != null)
-                        playback.bindVisuals {
-                            bound.visuals.getValue(playback.currentScene ?: id).open(registry)
-                        }
-                    if (story && bound != null) {
-                        val adapter = MarketDialogue(p)
-                        fun track(chapter: String) =
-                            adapter.track(
-                                bound.graph.scenes.getValue(chapter).plan,
-                                bound.chapters.getValue(chapter).dialogue,
-                            ) { reply ->
-                                if (reply.kind == ReplyKind.TIMEOUT)
-                                    playback.decide(DecisionEnd.TIMEOUT)
-                                else reply.answer?.let(playback::choose)
+                    })
+            val eye = AnchorLookup { _, _, _ ->
+                p.position.let { Vec3(it.x(), it.y() + p.eyeHeight, it.z()) }
+            }
+            val run = Playback.sequence(plan, Vec.ZERO, p, Window(p), packed)
+            if (story && bound != null) {
+                val adapter = MarketDialogue(p)
+                val providers =
+                    StoryProviders(
+                        actors,
+                        adapter,
+                        adapter::translate,
+                        { p.locale ?: Locale.ENGLISH },
+                        VanillaAudio(p, Vec.ZERO),
+                        { key, _ ->
+                            when (key) {
+                                "gate" -> "minecraft:block.wooden_door.open"
+                                "step" -> "minecraft:block.stone.step"
+                                else -> null
                             }
-                        playback.bindStory(bound.graph, ::track)
-                        playback.bindAudio {
-                            marketSounds(
-                                p,
-                                it,
-                                bound.chapters.getValue(playback.currentScene ?: id).audio,
-                            )
-                        }
-                        playback.bindDialogue(track(id))
-                        conversations[p] = adapter
-                        playback.completion.whenComplete { _, _ ->
-                            conversations.remove(p, adapter)
-                        }
-                    }
-                }
+                        },
+                        registry,
+                        eye,
+                    )
+                run.bindScene(bound, providers)
+                conversations[p] = adapter
+                run.completion.whenComplete { _, _ -> conversations.remove(p, adapter) }
+            } else {
+                run.bindActors(actors, eye)
+                if (bound != null) run.bindVisuals { bound.visuals.getValue(id).open(registry) }
+            }
+            run
         }
     }
     for (name in listOf("bakery", "smith")) command(name) { p ->
         if (p.instance === world && p.isOnline && !team.joined(p))
             active.computeIfAbsent(p) { MarketTemplate.play(p, Window(p), name == "bakery") }
     }
+    command("storypack") { playSequence(it, "market", true, true) }
     command("story") { playSequence(it, "market", false, true) }
     command("effects") { playSequence(it, "market", false, previewPack = false) }
     command("effectspack") { playSequence(it, "market", false, previewPack = true) }

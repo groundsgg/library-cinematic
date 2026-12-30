@@ -1,7 +1,7 @@
-import gg.grounds.cinematic.actor.ActorBinding
 import gg.grounds.cinematic.actor.ClipPose
 import gg.grounds.cinematic.actor.RootPose
-import gg.grounds.cinematic.core.Pose
+import gg.grounds.cinematic.core.Vec3
+import gg.grounds.cinematic.npc.NpcVisual
 import java.util.UUID
 import kotlin.math.*
 import net.minestom.server.coordinate.Pos
@@ -14,7 +14,7 @@ import net.minestom.server.network.packet.server.play.data.PositionPath
 
 /** Packet-only example actor. No entity is registered with the shared instance. */
 class MarketGuard(private val viewer: Player, private val item: Material = Material.GOLDEN_AXE) :
-    ActorBinding {
+    NpcVisual {
     private val id = Entity.generateId()
     private var visible = false
     override val clips =
@@ -28,7 +28,7 @@ class MarketGuard(private val viewer: Player, private val item: Material = Mater
             "talk" to 1.0,
         )
 
-    override fun render(root: RootPose, clip: ClipPose, head: Pose) {
+    override fun apply(root: RootPose, clip: ClipPose, headRotation: Vec3) {
         val p = root.position
         val pos = Pos(p.x, p.y, p.z, root.yaw.toFloat(), 0f)
         if (!visible) {
@@ -70,10 +70,8 @@ class MarketGuard(private val viewer: Player, private val item: Material = Mater
         val t = clip.seconds / (clips[clip.clip] ?: 1.0)
         val stride = if (clip.clip in listOf("walk", "run", "sneak")) sin(t * PI * 2) * 37 else 0.0
         val wave = if (clip.clip == "wave") min(1.0, min(t, 1 - t) * 6) else 0.0
-        val x = head.lookAt.x - head.position.x
-        val z = head.lookAt.z - head.position.z
-        val pitch = Math.toDegrees(atan2(head.position.y - head.lookAt.y, hypot(x, z)))
-        val yaw = Math.IEEEremainder(Math.toDegrees(atan2(-x, z)) - root.yaw, 360.0)
+        val pitch = headRotation.x
+        val yaw = -headRotation.y
         viewer.sendPacket(
             EntityMetaDataPacket(
                 id,
