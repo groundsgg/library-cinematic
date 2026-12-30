@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/groundsgg/library-cinematic/compare/v0.8.0...v0.10.0) (2026-12-30)
+
+
+### Features
+
+* **editor:** reference host dialogues and validate scene exits ([#69](https://github.com/groundsgg/library-cinematic/issues/69)) ([3affec6](https://github.com/groundsgg/library-cinematic/commit/3affec619a095ae31a70e69e345bb77add28d95f)), refs [#63](https://github.com/groundsgg/library-cinematic/issues/63)
+
 ## [0.8.0](https://github.com/groundsgg/library-cinematic/compare/v0.7.0...v0.8.0) (2026-12-29)
 
 
