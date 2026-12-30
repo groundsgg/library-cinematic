@@ -14,6 +14,7 @@ import gg.grounds.cinematic.dialogue.LineText
 import gg.grounds.cinematic.minestom.media.VanillaAudio
 import gg.grounds.cinematic.minestom.playback.DisplayCamera
 import gg.grounds.cinematic.minestom.playback.Playback
+import gg.grounds.cinematic.npc.NpcActors
 import gg.grounds.cinematic.scene.CameraDraft
 import gg.grounds.cinematic.scene.CameraNode
 import gg.grounds.cinematic.template.SceneActor
@@ -122,11 +123,14 @@ internal object MarketTemplate {
                     VanillaAudio(player, Vec.ZERO),
                 )
             }
-            .bindActors({ role ->
-                MarketGuard(
-                    player,
-                    if (role.reference == "baker") Material.BREAD else Material.IRON_AXE,
-                )
-            })
+            .bindActors(
+                NpcActors()
+                    .provider({ role ->
+                        MarketGuard(
+                            player,
+                            if (role.reference == "baker") Material.BREAD else Material.IRON_AXE,
+                        )
+                    })
+            )
     }
 }

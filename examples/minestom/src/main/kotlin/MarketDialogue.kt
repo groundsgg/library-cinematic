@@ -1,15 +1,8 @@
-import gg.grounds.cinematic.audio.AudioClip
-import gg.grounds.cinematic.audio.AudioTrack
 import gg.grounds.cinematic.core.Vec3
-import gg.grounds.cinematic.dialogue.DialogueLine
 import gg.grounds.cinematic.dialogue.DialogueMode
 import gg.grounds.cinematic.dialogue.DialoguePanel
 import gg.grounds.cinematic.dialogue.DialoguePort
 import gg.grounds.cinematic.dialogue.DialoguePrompt
-import gg.grounds.cinematic.dialogue.DialogueResult
-import gg.grounds.cinematic.dialogue.DialogueTrack
-import gg.grounds.cinematic.minestom.media.VanillaAudio
-import gg.grounds.cinematic.scene.CompiledCinematic
 import java.util.Locale
 import java.util.UUID
 import net.kyori.adventure.text.Component
@@ -33,29 +26,18 @@ class MarketDialogue(private val player: Player) : DialoguePort {
         question?.cancel()
     }
 
-    fun track(
-        plan: CompiledCinematic,
-        lines: List<DialogueLine>,
-        onReply: (DialogueResult) -> Unit,
-    ): DialogueTrack {
-        val german =
-            mapOf(
-                "place" to "Marktplatz",
-                "intro" to "Die Wache kommt aus dem Tor.",
-                "welcome" to "Willkommen auf dem Markt!",
-                "where" to "Wohin möchtest du gehen?",
-                "gate" to "Zum Tor",
-                "square" to "Zum Platz",
-            )
-        return DialogueTrack(
-            plan,
-            lines,
-            { player.locale ?: Locale.ENGLISH },
-            { locale, id -> if (locale.language == "de") german[id] else null },
-            this,
-            onReply,
+    private val german =
+        mapOf(
+            "place" to "Marktplatz",
+            "intro" to "Die Wache kommt aus dem Tor.",
+            "welcome" to "Willkommen auf dem Markt!",
+            "where" to "Wohin möchtest du gehen?",
+            "gate" to "Zum Tor",
+            "square" to "Zum Platz",
         )
-    }
+
+    fun translate(locale: Locale, id: String): String? =
+        if (locale.language == "de") german[id] else null
 
     override fun open(prompt: DialoguePrompt): DialoguePanel {
         val text = Component.text(requireNotNull(prompt.text))
@@ -126,22 +108,3 @@ class MarketDialogue(private val player: Player) : DialoguePort {
         }
     }
 }
-
-internal fun marketSounds(
-    player: Player,
-    plan: CompiledCinematic,
-    clips: List<AudioClip>,
-): AudioTrack =
-    AudioTrack(
-        plan,
-        clips,
-        player.locale ?: Locale.ENGLISH,
-        { id, _ ->
-            when (id) {
-                "gate" -> "minecraft:block.wooden_door.open"
-                "step" -> "minecraft:block.stone.step"
-                else -> null
-            }
-        },
-        VanillaAudio(player, Vec.ZERO),
-    )
