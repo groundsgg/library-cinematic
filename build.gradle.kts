@@ -140,6 +140,7 @@ tasks.register("verifyDemoArchives") {
             "cinematic-story" to ("asset/SceneDocument.kt" to "asset/SceneDocument.html"),
             "cinematic-minestom" to
                 ("minestom/playback/Camera.kt" to "minestom/playback/Playback.html"),
+            "cinematic-paper" to ("paper/PaperCamera.kt" to "paper/PaperCamera.html"),
             "cinematic-npc" to ("npc/NpcActors.kt" to "npc/NpcActors.html"),
         )
     dependsOn(expected.keys.map { ":$it:publishAllPublicationsToDemoRepository" })
