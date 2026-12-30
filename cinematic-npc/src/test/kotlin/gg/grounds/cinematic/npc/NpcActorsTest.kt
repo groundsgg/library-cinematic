@@ -66,4 +66,57 @@ class NpcActorsTest {
         ActorSession(stage, provider).close()
         assertEquals(2, visual.removed)
     }
+
+    @Test
+    fun privateCopiesKeepIndependentClocksAndLeaveTheSharedVisualAlone() {
+        val registry = NpcActors()
+        val role = Actor("guard", "watch", actor.points, ActorSource.TEMPLATE)
+        val privateStage = Stage(listOf(role))
+        val shared = Visual()
+        val first = Visual()
+        val second = Visual()
+        fun viewer(copy: Visual) =
+            ActorSession(privateStage, registry.provider({ copy }, { shared }))
+
+        ActorSession(stage, registry.provider({ error("expected shared actor") }, { shared }))
+            .use { world ->
+                world.render(.25, spot)
+                viewer(second).use { later ->
+                    viewer(first).use { earlier ->
+                        earlier.render(.5, spot)
+                        later.render(1.5, spot)
+                        earlier.render(.125, spot)
+                    }
+                    assertEquals(1, first.removed)
+                    assertEquals(0, second.removed)
+                    later.render(2.0, spot)
+                }
+                assertEquals(listOf(1.0, .25), first.frames.map { it.position.x })
+                assertEquals(listOf(3.0, 4.0), second.frames.map { it.position.x })
+                assertEquals(1, second.removed)
+                assertEquals(listOf(.5), shared.frames.map { it.position.x })
+                assertEquals(0, shared.removed)
+            }
+        assertEquals(1, shared.removed)
+    }
+
+    @Test
+    fun failedStartReleasesBothAcquiredAndRejectedWorldLeases() {
+        val registry = NpcActors()
+        val other = Actor("guide", "welcome", actor.points, ActorSource.WORLD)
+        val pair = Stage(listOf(actor, other))
+        val acquired = Visual()
+        val failing =
+            registry.provider(
+                { error("unexpected private model") },
+                {
+                    if (it.reference == other.reference) error("host denied control")
+                    acquired
+                },
+            )
+        assertFailsWith<IllegalStateException> { ActorSession(pair, failing) }
+        assertEquals(1, acquired.removed)
+        val retry = registry.provider({ error("unexpected private model") }, { Visual() })
+        ActorSession(pair, retry).use { it.render(.5, spot) }
+    }
 }
