@@ -3,8 +3,13 @@ package gg.grounds.cinematic.minestom.playback
 import gg.grounds.cinematic.actor.ActorProvider
 import gg.grounds.cinematic.actor.ActorSession
 import gg.grounds.cinematic.actor.AnchorLookup
+import gg.grounds.cinematic.asset.BoundStory
+import gg.grounds.cinematic.asset.SceneDocument
+import gg.grounds.cinematic.audio.AudioClip
 import gg.grounds.cinematic.audio.AudioTrack
 import gg.grounds.cinematic.core.*
+import gg.grounds.cinematic.dialogue.DialogueLine
+import gg.grounds.cinematic.dialogue.DialogueResult
 import gg.grounds.cinematic.dialogue.DialogueTrack
 import gg.grounds.cinematic.dialogue.ReplyKind
 import gg.grounds.cinematic.scene.Arrival
@@ -16,6 +21,8 @@ import gg.grounds.cinematic.story.DecisionEnd
 import gg.grounds.cinematic.story.JoinMode
 import gg.grounds.cinematic.story.StoryGraph
 import gg.grounds.cinematic.story.StoryLink
+import gg.grounds.cinematic.story.StoryProviders
+import gg.grounds.cinematic.visual.VisualPreset
 import gg.grounds.cinematic.visual.VisualSession
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -167,6 +174,78 @@ private constructor(
     /** Scene owning the current timeline, or null for a standalone sequence. */
     public var currentScene: String? = null
         private set
+
+    /**
+     * Bind all viewer services to a portable document before starting its entry plan. Individual
+     * answers and fallback exits follow authored links. Use [bindStory] directly when the host
+     * aggregates group votes. The observer also receives skipped questions.
+     */
+    @JvmOverloads
+    public fun bindScene(
+        document: SceneDocument,
+        providers: StoryProviders,
+        observer: Consumer<DialogueResult> = Consumer {},
+    ): Playback =
+        bindChapters(
+            document.graph,
+            providers,
+            observer,
+            { document.chapters.getValue(it).dialogue },
+            { document.chapters.getValue(it).audio },
+            { document.chapters.getValue(it).visuals },
+        )
+
+    /** Bind a placed template with the same ownership and decision rules as a portable document. */
+    @JvmOverloads
+    public fun bindScene(
+        story: BoundStory,
+        providers: StoryProviders,
+        observer: Consumer<DialogueResult> = Consumer {},
+    ): Playback =
+        bindChapters(
+            story.graph,
+            providers,
+            observer,
+            { story.chapters.getValue(it).dialogue },
+            { story.chapters.getValue(it).audio },
+            { story.visuals.getValue(it) },
+        )
+
+    private fun bindChapters(
+        story: StoryGraph,
+        providers: StoryProviders,
+        observer: Consumer<DialogueResult>,
+        lines: (String) -> List<DialogueLine>,
+        clips: (String) -> List<AudioClip>,
+        preset: (String) -> VisualPreset,
+    ): Playback {
+        check(fresh && graph == null && source === story.scenes.getValue(story.entry).plan)
+        return guarded {
+            for (id in story.scenes.keys) {
+                require(preset(id).unsupported(providers.visuals, providers.external) == null) {
+                    "Unsupported effect in chapter $id"
+                }
+            }
+            fun track(id: String): DialogueTrack =
+                providers.dialogue(story.scenes.getValue(id).plan, lines(id)) { reply ->
+                    observer.accept(reply)
+                    when (reply.kind) {
+                        ReplyKind.ANSWER -> choose(requireNotNull(reply.answer))
+                        ReplyKind.TIMEOUT -> decide(DecisionEnd.TIMEOUT)
+                        ReplyKind.CANCELLED -> decide(DecisionEnd.CANCELLED)
+                        ReplyKind.SKIPPED,
+                        ReplyKind.DISCONNECTED -> Unit
+                    }
+                }
+            bindStory(story, ::track)
+            bindActors(providers.actors, providers.player)
+            bindVisuals {
+                preset(checkNotNull(currentScene)).open(providers.visuals, providers.external)
+            }
+            bindAudio { plan -> providers.audio(plan, clips(checkNotNull(currentScene))) }
+            bindDialogue(track(story.entry))
+        }
+    }
 
     /**
      * Bind before starting. Use [bindDialogue] for the entry. On subsequent visits [onEnter] runs

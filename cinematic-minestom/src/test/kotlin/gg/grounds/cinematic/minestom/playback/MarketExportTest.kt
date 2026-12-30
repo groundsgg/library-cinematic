@@ -6,6 +6,7 @@ import gg.grounds.cinematic.audio.*
 import gg.grounds.cinematic.core.*
 import gg.grounds.cinematic.dialogue.*
 import gg.grounds.cinematic.scene.Environment
+import gg.grounds.cinematic.story.StoryProviders
 import gg.grounds.cinematic.template.*
 import gg.grounds.cinematic.visual.*
 import java.nio.file.Path
@@ -81,38 +82,25 @@ class MarketExportTest {
                 }
             }
 
-        fun dialogue(id: String, playback: Playback): DialogueTrack {
-            val part = story.chapters.getValue(id)
-            return DialogueTrack(
-                part.plan,
-                part.dialogue,
-                { Locale.ROOT },
-                { _, _ -> null },
-                { prompt ->
-                    opened++
-                    text = prompt.text
-                    if (prompt.choices.isNotEmpty()) {
-                        assertEquals("Which way?", text)
-                        check(prompt.answer(choice))
-                    }
-                    object : DialoguePanel {
-                        override fun close() {
-                            released++
-                            text = null
-                        }
-                    }
-                },
-                { reply ->
-                    replies += reply.kind
-                    reply.answer?.let { check(playback.choose(it)) }
-                },
-            )
+        private val port = DialoguePort { prompt ->
+            opened++
+            text = prompt.text
+            if (prompt.choices.isNotEmpty()) {
+                assertEquals("Which way?", text)
+                check(prompt.answer(choice))
+            }
+            object : DialoguePanel {
+                override fun close() {
+                    released++
+                    text = null
+                }
+            }
         }
 
         fun playback(): Playback {
             assertNull(document.checkVisuals(registry))
             val run = Playback(entry.plan, Vec.ZERO, view)
-            run.bindActors({ role ->
+            val provider = ActorProvider { role ->
                 assertEquals("guard", role.reference)
                 opened++
                 object : ActorBinding {
@@ -126,19 +114,18 @@ class MarketExportTest {
                         released++
                     }
                 }
-            })
-            run.bindStory(story.graph) { dialogue(it, run) }
-            run.bindDialogue(dialogue(document.id, run))
-            run.bindAudio { plan ->
-                AudioTrack(
-                    plan,
-                    story.chapters.getValue(run.currentScene!!).audio,
-                    Locale.ROOT,
-                    { key, _ -> key },
-                    this,
-                )
             }
-            run.bindVisuals { story.visuals.getValue(run.currentScene!!).open(registry) }
+            val services =
+                StoryProviders(
+                    provider,
+                    port,
+                    { _, _ -> null },
+                    { Locale.ROOT },
+                    this,
+                    { key, _ -> key },
+                    registry,
+                )
+            run.bindScene(story, services) { replies += it.kind }
             run.completion.whenComplete { _, _ ->
                 terminal = Triple(opened, released, camera.closes)
             }
@@ -153,6 +140,37 @@ class MarketExportTest {
             assertEquals(opened, released)
             assertEquals(1, camera.closes)
         }
+    }
+
+    @Test
+    fun verifyDocumentEffectsBeforeAcquiringActorsAndOmitExternalOverlays() {
+        val viewer = Viewer()
+        var attempts = 0
+        fun services(external: Boolean) =
+            StoryProviders(
+                {
+                    attempts++
+                    error("denied")
+                },
+                { error("unexpected prompt") },
+                { _, _ -> null },
+                { Locale.ROOT },
+                viewer,
+                { key, _ -> key },
+                VisualRegistry(false),
+                external = external,
+            )
+        val run = Playback(document.plan, Vec.ZERO, viewer.view)
+        assertFailsWith<IllegalArgumentException> { run.bindScene(document, services(false)) }
+        assertEquals(Result.FAILED, run.result)
+        assertEquals(0, attempts)
+        assertEquals(1, viewer.camera.closes)
+        val external = Viewer()
+        val preview = Playback(document.plan, Vec.ZERO, external.view)
+        assertFailsWith<IllegalStateException> { preview.bindScene(document, services(true)) }
+        assertEquals(1, attempts)
+        assertEquals(Result.FAILED, preview.result)
+        assertEquals(1, external.camera.closes)
     }
 
     @Test
