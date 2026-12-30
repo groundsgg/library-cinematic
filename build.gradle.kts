@@ -109,7 +109,12 @@ spotless {
         ktfmt("0.63").kotlinlangStyle()
     }
     kotlinGradle {
-        target("*.gradle.kts", "cinematic-*/*.gradle.kts", "examples/*/*.gradle.kts")
+        target(
+            "*.gradle.kts",
+            "cinematic-*/*.gradle.kts",
+            "examples/*/*.gradle.kts",
+            "examples/*.gradle.kts",
+        )
         ktfmt("0.63").kotlinlangStyle()
     }
 }
@@ -125,7 +130,10 @@ tasks.register("verifyDemoArchives") {
             "cinematic-editor" to ("asset/SceneDocument.kt" to "asset/SceneDocument.html"),
             "cinematic-minestom" to
                 ("minestom/playback/Camera.kt" to "minestom/playback/Playback.html"),
-        )
+        ) +
+            if (findProject(":cinematic-npc") != null)
+                mapOf("cinematic-npc" to ("npc/NpcActors.kt" to "npc/NpcActors.html"))
+            else emptyMap()
     dependsOn(expected.keys.map { ":$it:publishAllPublicationsToDemoRepository" })
     doLast {
         for ((module, paths) in expected) {

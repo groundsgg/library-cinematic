@@ -14,6 +14,10 @@ jobs:
       packages: write
   verify-consumer:
     needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        consumer: [java, kotlin, consumer]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -29,6 +33,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: >-
-          ./gradlew -p examples/consumer run
+          ./gradlew -p examples/${{ matrix.consumer }} run
           -PcinematicVersion="${GITHUB_REF_NAME#v}"
           -Preleased=true
