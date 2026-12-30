@@ -121,7 +121,13 @@ spotless {
 
 tasks.register("verifyDemoArchives") {
     group = "verification"
-    description = "Check sources and Dokka pages in the locally published Maven modules."
+    description = "Check license metadata, sources and Dokka pages in local publications."
+    val notices =
+        listOf("LICENSE", "NOTICE").associateWith { layout.projectDirectory.file(it).asFile }
+    inputs.files(notices.values)
+    val pack =
+        project(":examples:minestom").layout.buildDirectory.file("packs/cinematic-pack-26.4.1.zip")
+    dependsOn(":examples:minestom:cinematicPack")
     val publishedVersion = project.version.toString()
     val repo = layout.buildDirectory.dir("demo-repo/gg/grounds")
     val expected =
@@ -139,7 +145,33 @@ tasks.register("verifyDemoArchives") {
             else emptyMap()
     dependsOn(expected.keys.map { ":$it:publishAllPublicationsToDemoRepository" })
     doLast {
+        fun verifyNotice(zip: ZipFile, path: String, source: File) {
+            val entry = requireNotNull(zip.getEntry(path)) { "Missing $path in ${zip.name}" }
+            zip.getInputStream(entry).use {
+                check(it.readBytes().contentEquals(source.readBytes())) {
+                    "Incorrect $path in ${zip.name}"
+                }
+            }
+        }
+        ZipFile(pack.get().asFile).use { zip ->
+            verifyNotice(zip, "LICENSE", notices.getValue("LICENSE"))
+        }
         for ((module, paths) in expected) {
+            val base = "$module/$publishedVersion/$module-$publishedVersion"
+            val pom = repo.get().file("$base.pom").asFile.readText()
+            check(
+                "<name>MIT License</name>" in pom &&
+                    "<url>https://opensource.org/license/mit</url>" in pom
+            ) {
+                "Incorrect MIT metadata for $module"
+            }
+            for (suffix in listOf("", "-sources", "-javadoc")) {
+                ZipFile(repo.get().file("$base$suffix.jar").asFile).use { zip ->
+                    notices.forEach { (name, source) ->
+                        verifyNotice(zip, "META-INF/$name", source)
+                    }
+                }
+            }
             for ((classifier, file) in
                 listOf("sources" to paths.first, "javadoc" to paths.second)) {
                 val archive =
